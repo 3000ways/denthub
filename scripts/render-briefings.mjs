@@ -165,6 +165,11 @@ async function renderBriefing(b, ctx) {
 }
 
 (async () => {
+  // Self-heal first: any published episode that lost its site row gets it back.
+  try {
+    const rep = await site('/api/briefings/repair', { method: 'POST' });
+    if (rep.repaired?.length) console.log(`repaired ${rep.repaired.length} episode row(s): ${rep.repaired.map(x => `#${x.briefing_id}`).join(', ')}`);
+  } catch (e) { console.error('repair step failed (continuing):', e.message); }
   const draft = await site('/api/briefings/draft');
   console.log(`Drafted for week of ${draft.weekOf}: ${draft.drafted.length} weekly, ${draft.trailers.length} trailers, ${draft.skipped.length} skipped${draft.errors.length ? `, ${draft.errors.length} errors` : ''}`);
   for (const e of draft.errors || []) console.error('  draft error', e.cluster, e.error);

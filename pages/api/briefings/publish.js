@@ -56,15 +56,7 @@ export async function finalizePublish(db, b, c, r) {
   const title = b.kind === 'trailer' ? `Trailer: what ${c.show} is` : (b.title || `Week of ${b.week_of}`);
   const duration = Math.round(Number(r.duration_seconds || 0));
 
-  const guid = `tdc:briefing:${b.id}`;
-  const { data: ep, error: epErr } = await db.from('episodes').upsert({
-    guid, show_resource_id: resourceId, show_name: c.show, title,
-    description: notes.slice(0, 4000), audio_url: r.audio_url, image: artworkUrl(b.cluster),
-    published_at: new Date().toISOString(), duration_seconds: duration,
-    quiz_tags: pick ? [pick.tag] : null, quiz_tagged_at: pick ? new Date().toISOString() : null,
-  }, { onConflict: 'show_resource_id,guid' }).select('id').single();
-  if (epErr) throw new Error(`episode upsert: ${epErr.message}`);
-  await db.from('episodes').update({ link: briefingUrl(b.id) }).eq('id', ep.id);   // the rich episode page (papers, chapters, subscribe)
+  const ep = await upsertEpisodeRow(db, b, c, { resourceId, title, notes, pick, audio_url: r.audio_url, duration, published_at: new Date().toISOString() });
 
   const now = new Date().toISOString();
   await db.from('briefings').update({
@@ -94,6 +86,48 @@ export async function finalizePublish(db, b, c, r) {
     ].join('\n'),
   });
   return { episode_id: ep.id, resource_id: resourceId, link: briefingUrl(b.id) };
+}
+
+// The episodes row is what the player, search, the home row and the picker
+// read. Upsert on (show, guid) so a re-publish or a repair updates in place;
+// `link` points at the rich episode page (papers, chapters, subscribe).
+export async function upsertEpisodeRow(db, b, c, { resourceId, title, notes, pick, audio_url, duration, published_at }) {
+  const guid = `tdc:briefing:${b.id}`;
+  const { data: ep, error: epErr } = await db.from('episodes').upsert({
+    guid, show_resource_id: resourceId, show_name: c.show, title,
+    description: String(notes || '').slice(0, 4000), audio_url, image: artworkUrl(b.cluster),
+    published_at, duration_seconds: duration,
+    quiz_tags: pick ? [pick.tag] : null, quiz_tagged_at: pick ? new Date().toISOString() : null,
+  }, { onConflict: 'show_resource_id,guid' }).select('id').single();
+  if (epErr) throw new Error(`episode upsert: ${epErr.message}`);
+  await db.from('episodes').update({ link: briefingUrl(b.id) }).eq('id', ep.id);
+  return ep;
+}
+
+// Re-create the episodes row of any published briefing that lost it (the
+// harvester's orphan pruner deleted four in Nov–Dec 2026). Idempotent; returns
+// what it repaired. Used by /api/briefings/repair (render job + admin button).
+export async function repairMissingEpisodes(db) {
+  const { data: rows, error } = await db.from('briefings').select('*').eq('status', 'published').not('audio_url', 'is', null).order('id');
+  if (error) throw new Error(error.message);
+  const repaired = [];
+  for (const b of rows || []) {
+    let present = false;
+    if (b.episode_id) { const { data: e } = await db.from('episodes').select('id').eq('id', b.episode_id).maybeSingle(); present = !!e; }
+    if (present) continue;
+    const c = findCluster(b.cluster) || { show: b.cluster, label: b.cluster, pick: null, key: b.cluster };
+    const resourceId = await ensureShowResource(db, b.cluster);
+    const ids = [...(b.article_ids || []), ...(b.headline_ids || [])];
+    let arts = [];
+    if (ids.length) { const { data } = await db.from('articles').select('id, title, authors, url, journal_abbr, journal_name, read_mode, oa_license').in('id', ids); arts = data || []; }
+    const byId = Object.fromEntries(arts.map(a => [a.id, a]));
+    const notes = showNotes({ show: c.show, weekOf: b.week_of, fullReads: (b.article_ids || []).map(i => byId[i]).filter(Boolean), headlines: (b.headline_ids || []).map(i => byId[i]).filter(Boolean), kind: b.kind });
+    const title = b.kind === 'trailer' ? `Trailer: what ${c.show} is` : (b.title || `Week of ${b.week_of}`);
+    const ep = await upsertEpisodeRow(db, b, c, { resourceId, title, notes, pick: findPick(c.pick), audio_url: b.audio_url, duration: Math.round(Number(b.duration_seconds || 0)), published_at: b.published_at || new Date().toISOString() });
+    await db.from('briefings').update({ episode_id: ep.id, updated_at: new Date().toISOString() }).eq('id', b.id);
+    repaired.push({ briefing_id: b.id, episode_id: ep.id });
+  }
+  return repaired;
 }
 
 export default async function handler(req, res) {
