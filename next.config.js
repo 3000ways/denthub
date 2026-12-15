@@ -17,6 +17,14 @@ const PRIVATE_PATHS = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // Card artwork goes through /_next/image (lib/image-ladder.js `thumb`) so a
+  // 3000×3000 podcast cover becomes a ~10 KB tile. Any host: cover art lives on
+  // hundreds of podcast CDNs. Optimized copies are cached 30 days on Vercel.
+  images: {
+    remotePatterns: [{ protocol: 'https', hostname: '**' }, { protocol: 'http', hostname: '**' }],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    formats: ['image/webp'],
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

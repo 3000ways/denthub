@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePlayer } from '../lib/player-context';
 import { EpisodeBookmarkButton } from './EpisodeBookmarkButton';
 import { track } from '../lib/analytics';
+import { thumb } from '../lib/image-ladder';
 
 const FONT_BODY    = "'Inter', system-ui, -apple-system, sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -93,7 +94,7 @@ export function FeaturedEpisodeCard({ featured, loaded, playback, isMobile, onSi
       <div style={{ display: 'flex', gap: isMobile ? 12 : 18, alignItems: 'flex-start' }}>
         <Link href={`/episode/${ep.id}`} aria-label={`Open ${ep.title}`} style={{ flexShrink: 0 }}>
           {ep.image && !imgErr
-            ? <img src={ep.image} alt="" onError={() => setImgErr(true)} style={{ width: artSize, height: artSize, borderRadius: 10, objectFit: 'cover', display: 'block', background: '#f0ede8' }} />
+            ? <img src={thumb(ep.image, 384)} alt="" fetchPriority="high" onError={() => setImgErr(true)} style={{ width: artSize, height: artSize, borderRadius: 10, objectFit: 'cover', display: 'block', background: '#f0ede8' }} />
             : <div style={{ width: artSize, height: artSize, borderRadius: 10, background: '#1E3A34', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E8DCC0', fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: artSize * 0.28 }}>{(show.name || '?').slice(0, 1)}</div>}
         </Link>
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -141,7 +142,7 @@ export function FeaturedEpisodeCard({ featured, loaded, playback, isMobile, onSi
             <button key={item.id} onClick={e => playUpNext(item, e)} title={`Play ${item.title}`}
               style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: 'none', border: 'none', padding: '4px 0', cursor: 'pointer', textAlign: 'left', fontFamily: FONT_BODY, color: '#111', width: '100%' }}>
               {item.image
-                ? <img src={item.image} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
+                ? <img src={thumb(item.image, 96)} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
                 : <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 6, background: '#E8F5F0', flexShrink: 0 }} />}
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 <strong style={{ fontWeight: 600 }}>{item.title}</strong>

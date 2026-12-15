@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { bookCoverImages } from '../lib/image-ladder';
+import { bookCoverImages, thumbAll } from '../lib/image-ladder';
 import { useImageLadder } from '../lib/use-image-ladder';
 
 const FONT_BODY    = "'Inter', system-ui, -apple-system, sans-serif";
@@ -10,7 +10,7 @@ const BORDER = '#e8e8e8';
 
 function BookCard({ record, isMobile }) {
   const f = record.fields;
-  const { src, imgProps } = useImageLadder(bookCoverImages(f));
+  const { src, imgProps } = useImageLadder(thumbAll(bookCoverImages(f), 384));
   const score = f['Final Score'] || f.Score;
 
   return (
