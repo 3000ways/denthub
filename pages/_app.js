@@ -58,9 +58,12 @@ export default function App({ Component, pageProps }) {
       </Head>
       {GA_ID && (
         <>
+          {/* gtag.js (186 KB, two long tasks) loads after the page is idle; the
+              stub below queues any earlier event in dataLayer, and gtag.js
+              replays the queue when it arrives — nothing is lost (QA F2). */}
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`}
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
           <Script id="google-analytics" strategy="afterInteractive">
             {`
