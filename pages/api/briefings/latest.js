@@ -3,8 +3,10 @@
 import { listShowsWithEpisodes } from '../../../lib/briefings-public';
 import { supabase } from '../../../lib/supabase';
 import { setCdnCache } from '../../../lib/cdn-cache';
+import { BRIEFINGS_LIVE } from '../../../lib/briefings-live';
 
 export default async function handler(req, res) {
+  if (!BRIEFINGS_LIVE) { setCdnCache(res, 3600); return res.status(200).json({ shows: [] }); }   // paused: home row stays hidden
   try {
     const shows = (await listShowsWithEpisodes()).filter(s => s.latest);
     const epIds = shows.map(s => s.latest.episode_id).filter(Boolean);

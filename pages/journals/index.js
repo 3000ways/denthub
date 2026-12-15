@@ -1,6 +1,7 @@
 // The Journal Briefings hub: every show that has episodes, the newest episode
 // of each, how the format works, and what is coming. Revalidated every 5 min.
 import Head from 'next/head';
+import { BRIEFINGS_LIVE } from '../../lib/briefings-live';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import SiteNav from '../../components/SiteNav';
@@ -15,6 +16,7 @@ const BORDER = '#e8e8e8';
 const MUTED = '#6f6f6a';
 
 export async function getStaticProps() {
+  if (!BRIEFINGS_LIVE) return { notFound: true, revalidate: 3600 };
   try {
     const shows = await listShowsWithEpisodes();
     return { props: { shows }, revalidate: 300 };

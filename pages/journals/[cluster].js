@@ -1,6 +1,7 @@
 // One Journal Briefings show: artwork, what it covers, subscribe links, every
 // published episode. Revalidated every 5 min.
 import Head from 'next/head';
+import { BRIEFINGS_LIVE } from '../../lib/briefings-live';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import SiteNav from '../../components/SiteNav';
@@ -18,6 +19,7 @@ const MUTED = '#6f6f6a';
 
 export async function getStaticPaths() { return { paths: [], fallback: 'blocking' }; }
 export async function getStaticProps({ params }) {
+  if (!BRIEFINGS_LIVE) return { notFound: true, revalidate: 3600 };
   try {
     const show = await getShowPublic(params.cluster);
     if (!show) return { notFound: true, revalidate: 3600 };

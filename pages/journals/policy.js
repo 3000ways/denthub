@@ -4,6 +4,7 @@
 // rightsholder opts out. Linked from every episode page, the show pages, the
 // hub and the show notes in the feed.
 import Head from 'next/head';
+import { BRIEFINGS_LIVE } from '../../lib/briefings-live';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import SiteNav from '../../components/SiteNav';
@@ -25,6 +26,11 @@ function Section({ title, children }) {
       <div style={{ fontSize: 15, color: '#333', lineHeight: 1.7 }}>{children}</div>
     </section>
   );
+}
+
+export async function getStaticProps() {
+  if (!BRIEFINGS_LIVE) return { notFound: true, revalidate: 3600 };
+  return { props: {}, revalidate: 3600 };
 }
 
 export default function PolicyPage() {
