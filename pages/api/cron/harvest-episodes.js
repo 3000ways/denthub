@@ -47,23 +47,19 @@ export default async function handler(req, res) {
     const limit = Math.min(parseInt(req.query.limit, 10) || 75, 200);
     const summary = await harvestBatch({ limit, timeBudgetMs: 38000 });
 
-    // Tag just-harvested (and any other still-untagged) episodes. Kept small
-    // and best-effort: harvestBatch may have already used most of the 60s
-    // budget, and a tagging hiccup should never fail the harvest response —
-    // the bulk of the archive is caught up separately via the admin backfill
-    // (pages/api/admin/tag-episodes-batch.js), which isn't cron-time-boxed.
-    // Skip tagging this run if the harvest already ate most of the 60s budget —
-    // it'll simply catch up next run; the archive backlog is handled separately
-    // by the (non-time-boxed) admin backfill, so there's no urgency here.
+    // Tagging has its own daily cron since 2026-12 (/api/cron/tag-episodes,
+    // QA finding F3): this opportunistic pass used to be the ONLY automatic
+    // tagging and almost never ran, because the harvest rarely finished with
+    // 15 s to spare. It stays as a bonus when the harvest is quick.
     let tagging = null;
     if (summary.elapsedMs < 45000) {
       try {
-        tagging = await tagUntaggedEpisodes({ claimSize: 150, trigger: 'harvest' });
+        tagging = await tagUntaggedEpisodes({ claimSize: 60, trigger: 'harvest' });
       } catch (tagErr) {
         tagging = { status: 'error', error: String(tagErr.message || tagErr) };
       }
     } else {
-      tagging = { status: 'skipped_low_time_budget', elapsedMs: summary.elapsedMs };
+      tagging = { status: 'skipped_low_time_budget_see_tag_episodes_cron', elapsedMs: summary.elapsedMs };
     }
 
     // Self-heal: with any leftover budget, resolve real RSS feeds for a few

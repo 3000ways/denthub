@@ -2621,6 +2621,22 @@ function EpisodeTaggingTab() {
               <div style={{ fontSize: 15, fontWeight: 700, color: '#111' }}>{status.remaining.toLocaleString()}</div>
             </div>
           </div>
+          {(() => {
+            // Freshness: are the newest episodes tagged? (QA F3 — tagging silently stalled for 10 weeks once.)
+            const tagged = status.newestTaggedAt ? new Date(status.newestTaggedAt) : null;
+            const untagged = status.newestUntaggedAt ? new Date(status.newestUntaggedAt) : null;
+            const behindDays = tagged && untagged ? Math.max(0, Math.round((untagged - tagged) / 86400000)) : 0;
+            const stale = behindDays > 3;
+            return (
+              <div style={{ border: `1px solid ${stale ? '#e0b060' : BORDER}`, background: stale ? '#fff8e8' : '#fff', borderRadius: 8, padding: '12px 14px', marginBottom: 20, fontSize: 12, color: '#444' }}>
+                <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#999', fontWeight: 600, marginBottom: 4 }}>Freshness</div>
+                Newest tagged episode: <strong>{tagged ? tagged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}</strong>
+                {' · '}newest untagged: <strong>{untagged ? untagged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'none'}</strong>
+                {stale && <span style={{ color: '#8a5a00', fontWeight: 600 }}> · tagging is {behindDays} days behind — the daily 06:30 UTC tag cron should catch up; if not, run a backfill below.</span>}
+                {!stale && untagged && <span style={{ color: GREEN, fontWeight: 600 }}> · up to date</span>}
+              </div>
+            );
+          })()}
 
           <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
             {!running ? (
