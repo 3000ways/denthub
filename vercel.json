@@ -7,10 +7,6 @@
     {
       "path": "/api/cron/scoring",
       "schedule": "0 7 * * *"
-    },
-    {
-      "path": "/api/cron/journals-harvest",
-      "schedule": "10 8 * * *"
     }
   ]
 }

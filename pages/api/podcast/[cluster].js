@@ -4,12 +4,14 @@
 // episodes row we publish (the show notes), so the feed matches the site.
 
 import { supabase } from '../../../lib/supabase';
+import { BRIEFINGS_LIVE } from '../../../lib/briefings-live';
 import { findCluster } from '../../../lib/journals';
 import { getShowPublic, listPublishedBriefings } from '../../../lib/briefings-public';
 import { buildFeedXml } from '../../../lib/podcast-feed';
 import { setCdnCache } from '../../../lib/cdn-cache';
 
 export default async function handler(req, res) {
+  if (!BRIEFINGS_LIVE) return res.status(404).send('This show is paused.');
   const key = String(req.query.cluster || '').replace(/\.xml$/i, '');
   const c = findCluster(key);
   if (!c) return res.status(404).send('No such show');

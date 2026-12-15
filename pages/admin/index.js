@@ -3463,6 +3463,17 @@ function BriefingsTab() {
 
   const [drafting, setDrafting] = useState(false);
   const [draftResult, setDraftResult] = useState(null);
+  const [repairing, setRepairing] = useState(false);
+  const [repairNote, setRepairNote] = useState('');
+  async function repairEpisodes() {
+    setRepairing(true); setRepairNote(''); setError('');
+    try {
+      const d = await callJson('/api/briefings/repair', {});
+      setRepairNote(d.repaired.length ? `Repaired ${d.repaired.length} episode row(s): ${d.repaired.map(x => `#${x.briefing_id}`).join(', ')}.` : 'Nothing to repair: every published episode has its site row.');
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setRepairing(false); }
+  }
   async function draftNow() {
     setDrafting(true); setDraftResult(null); setError('');
     try { const r = await fetch('/api/briefings/draft'); const d = await r.json(); if (d.error) setError(d.error); else setDraftResult(d); await load(); }
@@ -3627,10 +3638,12 @@ function BriefingsTab() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>Episodes</div>
           <span style={{ fontSize: 11, color: '#888' }}>Scripts are drafted and rendered automatically every Monday morning (GitHub Actions → &ldquo;Render briefings&rdquo;). Draft now only prepares scripts; rendering still happens in that job.</span>
-          <button onClick={draftNow} disabled={drafting} style={{ marginLeft: 'auto', fontSize: 11, padding: '5px 10px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: drafting ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{drafting ? 'Drafting…' : 'Draft this week now'}</button>
+          <button onClick={repairEpisodes} disabled={repairing} title="Re-creates the site row of any published episode that lost it, so it plays on the site again" style={{ marginLeft: 'auto', fontSize: 11, padding: '5px 10px', border: `1px solid ${BORDER}`, color: '#555', borderRadius: 4, background: '#fff', cursor: repairing ? 'default' : 'pointer', fontFamily: FONT }}>{repairing ? 'Checking…' : 'Repair missing episodes'}</button>
+          <button onClick={draftNow} disabled={drafting} style={{ fontSize: 11, padding: '5px 10px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: drafting ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{drafting ? 'Drafting…' : 'Draft this week now'}</button>
           <a href="https://github.com/3000ways/denthub/actions/workflows/render-briefings.yml" target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#555', textDecoration: 'none', border: `1px solid ${BORDER}`, borderRadius: 4, padding: '5px 10px', background: '#fff' }}>Open render job ↗</a>
         </div>
         <div style={{ fontSize: 11, color: '#888', margin: '0 0 8px', lineHeight: 1.6 }}>An episode moves through: <strong>draft</strong> (script written) → <strong>summaries</strong> (licence check, own-words summaries) → <strong>audio</strong> (Make audio &amp; listen, optional) → <strong>ready for review</strong> (Monday's render, when review is on) → <strong>published</strong>.</div>
+        {repairNote && <div style={{ fontSize: 12, color: GREEN, marginBottom: 8 }}>{repairNote}</div>}
         {draftResult && <div style={{ fontSize: 12, color: GREEN, marginBottom: 8 }}>Week of {draftResult.weekOf}: {draftResult.drafted.length} drafted, {draftResult.trailers.length} trailers, {draftResult.skipped.length} skipped{draftResult.errors.length ? `, ${draftResult.errors.length} errors` : ''}
           {draftResult.errors.length > 0 && <div style={{ color: '#c0392b', marginTop: 4 }}>{draftResult.errors.map(e => <div key={e.cluster}>{e.cluster}: {e.error}</div>)}</div>}
           {draftResult.skipped.length > 0 && <div style={{ color: '#777', marginTop: 2 }}>Skipped: {Object.entries(draftResult.skipped.reduce((m, x) => ({ ...m, [x.reason]: (m[x.reason] || 0) + 1 }), {})).map(([r, n]) => `${n} ${r}`).join(' · ')}</div>}

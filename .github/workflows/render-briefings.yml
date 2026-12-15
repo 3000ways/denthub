@@ -9,8 +9,9 @@ name: Render briefings
 #   SONIOX_API_KEY, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
 
 on:
-  schedule:
-    - cron: '0 10 * * 1'   # Mondays 10:00 UTC = 05:00 Eastern (06:00 EDT)
+  # PAUSED 2026-12-15 (see lib/briefings-live.js). Re-add to resume:
+  #   schedule:
+  #     - cron: '0 10 * * 1'   # Mondays 10:00 UTC = 05:00 Eastern (06:00 EDT)
   workflow_dispatch:
     inputs:
       retry_failed:
