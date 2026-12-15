@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth-context';
 import { attributionLine } from '../lib/pins';
-import { resourceImages } from '../lib/image-ladder';
+import { resourceImages, thumbAll } from '../lib/image-ladder';
 import { useImageLadder } from '../lib/use-image-ladder';
 
 const FONT = "'Inter', sans-serif";
@@ -47,7 +47,7 @@ function Thumbtack() {
 function PinCard({ pin, item, isMobile, isOwn, onUnpin }) {
   const tilt = tiltFor(pin.id, isMobile);
   const [hover, setHover] = useState(false);
-  const { src, imgProps } = useImageLadder(item.images);
+  const { src, imgProps } = useImageLadder(thumbAll(item.images, 128));
 
   return (
     <Link

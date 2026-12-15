@@ -6,7 +6,7 @@ import { ShareButton } from './ShareButton';
 import { SignInModal } from './AuthModal';
 import { aiVoiceBadge } from '../lib/voice';
 import { useAiVoiceExclusion } from '../lib/use-ai-voice-pref';
-import { resourceImages, isFaviconSrc } from '../lib/image-ladder';
+import { resourceImages, isFaviconSrc, thumbAll } from '../lib/image-ladder';
 import { useImageLadder } from '../lib/use-image-ladder';
 
 const FONT_BODY    = "'Inter', system-ui, -apple-system, sans-serif";
@@ -24,7 +24,7 @@ const SECTION_CONFIG = {
 
 function ResourceCard({ record, artworkUrl, onSignInRequired }) {
   const f = record.fields;
-  const { src, imgProps } = useImageLadder(resourceImages(f, { after: [artworkUrl] }));
+  const { src, imgProps } = useImageLadder(thumbAll(resourceImages(f, { after: [artworkUrl] }), 384));
   const isFavicon = !src || isFaviconSrc(src);
 
   const typeName = f.Type || '';

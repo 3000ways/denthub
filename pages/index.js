@@ -32,7 +32,7 @@ import { findPick } from '../lib/specialties';
 import { CommuteFilter } from '../components/CommuteFilter';
 import { JournalBriefingsRow } from '../components/JournalBriefingsRow';
 import { track } from '../lib/analytics';
-import { resourceImages, isFaviconSrc } from '../lib/image-ladder';
+import { resourceImages, isFaviconSrc, thumb, thumbAll } from '../lib/image-ladder';
 import { useImageLadder } from '../lib/use-image-ladder';
 
 const CATEGORIES = [
@@ -117,7 +117,7 @@ function Highlight({ text, terms }) {
 }
 
 function Logo({ name, size, images }) {
-  const { src, imgProps } = useImageLadder(images);
+  const { src, imgProps } = useImageLadder(thumbAll(images, 128));
   const sz = size || 32;
   const initial = (name || '?')[0].toUpperCase();
   const radius = sz <= 32 ? 6 : 8;
@@ -431,7 +431,7 @@ function ExpandedEpisodeRow({ ep, showName, showResourceId, showArt, isFirst }) 
       onMouseEnter={e => { e.currentTarget.style.borderColor = GREEN; }}
       onMouseLeave={e => { if (!isActive) e.currentTarget.style.borderColor = BORDER; }}>
       {ep.image && (
-        <img loading="lazy" src={ep.image} alt={ep.title} style={{ width:42, height:42, borderRadius:5, objectFit:'cover', flexShrink:0 }} />
+        <img loading="lazy" src={thumb(ep.image, 128)} alt={ep.title} style={{ width:42, height:42, borderRadius:5, objectFit:'cover', flexShrink:0 }} />
       )}
       <div style={{ flex:1, minWidth:0 }}>
         <div style={{ fontSize:12, fontWeight:600, color: isActive ? GREEN : '#111', lineHeight:1.3 }}>{ep.title}</div>
@@ -476,7 +476,7 @@ function EpisodeCard({ ep }) {
         style={{ width:64, height:64, borderRadius:6, overflow:'hidden', background:'#f0ede8', flexShrink:0,
           cursor:'pointer', position:'relative' }}>
         {ep.image && !imgErr ? (
-          <img loading="lazy" src={ep.image} alt={ep.title} onError={() => setImgErr(true)}
+          <img loading="lazy" src={thumb(ep.image, 384)} alt={ep.title} onError={() => setImgErr(true)}
             style={{ width:'100%', height:'100%', objectFit:'cover' }} />
         ) : (
           <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, color:'#ccc' }}>🎙</div>
@@ -1571,7 +1571,7 @@ export default function Home({ initialResources }) {
                           <div style={{ display:'flex', gap:32, flexDirection: isMobile ? 'column' : 'row' }}>
                             <div style={{ flex:1 }}>
                               {book?.cover && (
-                                <img loading="lazy" src={book.cover} alt={f.Name}
+                                <img loading="lazy" src={thumb(book.cover, 256)} alt={f.Name}
                                   style={{ float:'right', width:80, borderRadius:4, boxShadow:'0 4px 16px rgba(0,0,0,0.15)', marginLeft:16, marginBottom:8 }} />
                               )}
                               {(book?.description || f.Description) && (

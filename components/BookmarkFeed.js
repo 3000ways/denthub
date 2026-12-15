@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useBookmarks } from '../lib/bookmarks-context';
 import { usePlayer } from '../lib/player-context';
 import { Carousel } from './Carousel';
+import { thumb } from '../lib/image-ladder';
 
 const FONT_BODY = "'Inter', system-ui, -apple-system, sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -59,7 +60,7 @@ function FeedCard({ item }) {
         onMouseLeave={e => { e.currentTarget.style.boxShadow='none'; e.currentTarget.style.transform='translateY(0)'; }}>
         <div style={{ position:'relative', width:'100%', paddingBottom:'56.25%', background:'#f0ede8', overflow:'hidden' }}>
           {item.image && !imgErr ? (
-            <img loading="lazy" src={item.image} alt={item.title} onError={() => setImgErr(true)}
+            <img loading="lazy" src={thumb(item.image, 384)} alt={item.title} onError={() => setImgErr(true)}
               style={{ position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'cover' }} />
           ) : (
             <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', background:'#eceae4' }}>
@@ -88,7 +89,7 @@ function FeedCard({ item }) {
       {/* Square artwork — clicking plays */}
       <div onClick={handlePodcastPlay} style={{ position:'relative', width:'100%', paddingBottom:'100%', background:'#f0ede8', overflow:'hidden', cursor:'pointer' }}>
         {item.image && !imgErr ? (
-          <img loading="lazy" src={item.image} alt={item.title} onError={() => setImgErr(true)}
+          <img loading="lazy" src={thumb(item.image, 384)} alt={item.title} onError={() => setImgErr(true)}
             style={{ position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'cover' }} />
         ) : (
           <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', background:'#eceae4' }}>
