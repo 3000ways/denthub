@@ -7,7 +7,7 @@
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
 import { getSupabaseAdmin } from '../../../lib/supabase-admin';
 import { VOICE_TYPES, VOICE_STATUSES } from '../../../lib/voice';
-import { adminListResources, adminUpdateResource, getAdminClient } from '../../../lib/resources-db-admin';
+import { adminListResources, adminUpdateResource } from '../../../lib/resources-db-admin';
 
 const metaFromRecord = rec => ({
   name: rec.fields.Name || '(untitled)',
@@ -32,20 +32,12 @@ async function fetchResourceMeta(ids) {
 // classifications and past confirmations show in the tab even with no votes.
 async function fetchFlaggedShows() {
   try {
-    const db = getAdminClient();
-    const { data, error } = await db.from('resources')
-      .select('id, name, type, voice_type, voice_status, voice_note')
-      .not('voice_status', 'is', null)
-      .neq('voice_status', '');
-    if (error) return [];
-    return (data || []).map(row => ({
-      id: row.id,
-      name: row.name || '(untitled)',
-      type: row.type || '',
-      voiceType: row.voice_type || '',
-      voiceStatus: row.voice_status || '',
-      voiceNote: row.voice_note || '',
-    }));
+    // Voice Note lives in resources_private (migration 0036); the admin
+    // layer joins it in, so go through it rather than the raw table.
+    const records = await adminListResources({ select: 'id, name, type, voice_type, voice_status, voice_note' });
+    return records
+      .filter(rec => rec.fields['Voice Status'])
+      .map(rec => ({ id: rec.id, ...metaFromRecord(rec) }));
   } catch { return []; }
 }
 

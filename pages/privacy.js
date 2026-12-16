@@ -59,7 +59,6 @@ export default function PrivacyPolicy() {
             <li>Your role and specialty</li>
             <li>Your province or state</li>
             <li>Your career stage, clinical interests, and what you are working on</li>
-            <li>Your NPI number, if you want a verified badge</li>
           </List>
           <P>If you claim a listing as its owner, we also keep your claim and the details and edits you submit for that listing.</P>
         </Section>
