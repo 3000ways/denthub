@@ -75,16 +75,7 @@ export default function TermsOfService() {
         </section>
 
         <section style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>5. NPI Verification</h2>
-          <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
-            If you provide an NPI number to obtain a verified badge, you represent that the NPI number
-            belongs to you. Providing a false or third-party NPI number is a violation of these terms
-            and may result in account removal.
-          </p>
-        </section>
-
-        <section style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>6. Platform Content</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>5. Platform Content</h2>
           <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
             The resources, rankings, and scores on The Dental Commute are provided for informational
             purposes only. They do not constitute clinical advice, endorsement, or recommendation.
@@ -93,7 +84,7 @@ export default function TermsOfService() {
         </section>
 
         <section style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>7. Intellectual Property</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>6. Intellectual Property</h2>
           <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
             All platform design, content, scoring methodology, and branding are owned by The Dental Commute.
             You may not reproduce, copy, or distribute any part of the platform without written permission.
@@ -101,7 +92,7 @@ export default function TermsOfService() {
         </section>
 
         <section style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>8. Disclaimers</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>7. Disclaimers</h2>
           <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
             The platform is provided "as is" without warranties of any kind. We do not guarantee the
             accuracy, completeness, or availability of any resource listed. We are not liable for any
@@ -110,7 +101,7 @@ export default function TermsOfService() {
         </section>
 
         <section style={{ marginBottom: 36 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>9. Changes to These Terms</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>8. Changes to These Terms</h2>
           <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
             We may update these Terms of Service from time to time. We will post the updated version
             on this page with a revised date. Continued use of the platform after changes constitutes
@@ -119,7 +110,7 @@ export default function TermsOfService() {
         </section>
 
         <section>
-          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>10. Contact</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>9. Contact</h2>
           <p style={{ fontSize: 15, lineHeight: 1.7, color: '#444' }}>
             Questions about these terms? Contact us at{' '}
             <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: GREEN }}>{CONTACT_EMAIL}</a>.

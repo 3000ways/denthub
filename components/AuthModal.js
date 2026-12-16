@@ -63,7 +63,7 @@ export function SignInModal({ onClose, variant, resourceName, returnPath }) {
           Continue with Google
         </button>
         <div style={{ fontSize: 12, color: '#aaa', marginTop: 20 }}>
-          By signing in you agree to our terms.{!isClaim && ' Your NPI status is optional and used only to display a verified badge.'}
+          By signing in you agree to our terms.
         </div>
       </div>
     </Overlay>
