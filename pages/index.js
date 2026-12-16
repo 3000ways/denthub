@@ -367,6 +367,7 @@ function RecommendedForYou({ episodes, profile, isMobile, heading }) {
     description: ep.description,
     date: ep.published_at ? new Date(ep.published_at).toLocaleDateString('en-US', { month:'short', day:'numeric' }) : null,
     resourceId: ep.show_resource_id,
+    episodeId: ep.id,
     guid: ep.guid,
   }));
 
@@ -608,9 +609,11 @@ export async function getStaticProps() {
     let initialFeatured = null;
     try { initialFeatured = await buildFeatured(''); } catch (e) { console.error('[home] featured pick failed:', e.message); }
     return { props: { initialResources, initialFeatured }, revalidate: 300 };
-  } catch {
-    // On a transient error, retry sooner than the normal 5-min window.
-    return { props: { initialResources: [], initialFeatured: null }, revalidate: 60 };
+  } catch (err) {
+    // QA F7: an empty ranking used to be served (and cached) when Supabase
+    // hiccuped. Throwing keeps the last good home page instead.
+    console.error('[home] getStaticProps failed:', err?.message || err);
+    throw err;
   }
 }
 

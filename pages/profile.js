@@ -8,6 +8,7 @@ import { useBookmarks } from '../lib/bookmarks-context';
 import { supabase } from '../lib/supabase';
 import SiteNav from '../components/SiteNav';
 import { AiVoiceToggle } from '../components/AiVoiceToggle';
+import { SignedOutPage } from '../components/SignInPrompt';
 import { QUESTION_KEYS, MAX_PICKS, fetchQuizOptions } from '../lib/onboarding';
 
 const FONT_BODY    = "'Inter', system-ui, -apple-system, sans-serif";
@@ -88,8 +89,6 @@ export default function ProfilePage() {
       });
   }, [user]);
 
-  useEffect(() => { if (!loading && !user) router.replace('/'); }, [loading, user]);
-
   useEffect(() => {
     if (profile) {
       setForm({
@@ -158,7 +157,8 @@ export default function ProfilePage() {
     router.push('/');
   }
 
-  if (loading || !user) return null;
+  if (loading) return null;
+  if (!user) return <SignedOutPage pageTitle="Profile" icon="👤" title="Sign in to see your profile" body="Your specialty, interests and listening preferences live here." />;
 
   const avatarSrc = form.avatar_url
     || `https://ui-avatars.com/api/?name=${encodeURIComponent(form.full_name || user.email)}&background=0F6E56&color=fff&size=80`;

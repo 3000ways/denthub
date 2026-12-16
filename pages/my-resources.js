@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { SignedOutPage } from '../components/SignInPrompt';
 import Head from 'next/head';
-import { useRouter } from 'next/router';
 import SiteNav from '../components/SiteNav';
 import { useAuth } from '../lib/auth-context';
 import { supabase } from '../lib/supabase';
@@ -15,15 +15,10 @@ const BORDER = '#e8e8e8';
 // (approved only) plus the status of any claim still pending review, and
 // links to the editor for each.
 export default function MyResources() {
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [claims, setClaims] = useState([]);
   const [resources, setResources] = useState({});
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!authLoading && !user) router.replace('/');
-  }, [authLoading, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -45,7 +40,8 @@ export default function MyResources() {
       });
   }, [user]);
 
-  if (authLoading || !user) return null;
+  if (authLoading) return null;
+  if (!user) return <SignedOutPage pageTitle="My Resources" icon="🎙" title="Sign in to manage your listings" body="Podcast and resource owners sign in to claim and edit their listing." />;
 
   const approved = claims.filter(c => c.status === 'approved');
   const pending = claims.filter(c => c.status === 'pending');

@@ -10,6 +10,7 @@ import { useEpisodeBookmarks } from '../lib/episode-bookmarks-context';
 import { supabase } from '../lib/supabase';
 import { BookmarkButton } from '../components/BookmarkButton';
 import { EpisodeCard } from '../components/EpisodeCard';
+import { SignedOutPage } from '../components/SignInPrompt';
 import { mapEpisodeRow } from '../lib/resource-episodes';
 import { SignInModal } from '../components/AuthModal';
 import { resourceImages } from '../lib/image-ladder';
@@ -58,11 +59,6 @@ export default function SavedPage() {
   const [loadingResources, setLoadingResources] = useState(true);
   const [episodeDetails, setEpisodeDetails] = useState([]);
 
-  // Login-required: bounce signed-out visitors home.
-  useEffect(() => {
-    if (!authLoading && !user) router.replace('/');
-  }, [authLoading, user]);
-
   // Fetch all resources once so we can show details for bookmarked IDs.
   useEffect(() => {
     fetch('/api/airtable?table=Resources')
@@ -87,7 +83,8 @@ export default function SavedPage() {
       });
   }, [user, episodeBookmarkIds.size]);
 
-  if (authLoading || !user) return null;
+  if (authLoading) return null;
+  if (!user) return <SignedOutPage pageTitle="Saved" icon="🔖" title="Sign in to see your saved shows and episodes" body="Saving is tied to your account so your list follows you across devices." />;
 
   const saved = resources.filter(r => bookmarkIds.has(r.id));
   const savedEpisodes = episodeDetails.filter(ep => episodeBookmarkIds.has(ep.id));
