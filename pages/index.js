@@ -25,6 +25,7 @@ import { CEHoursBadge } from '../components/CEHoursBadge';
 import { DEFAULT_LAYOUT, resolveLayout, blockHeading } from '../lib/home-layout';
 import { recommendEpisodes } from '../lib/onboarding';
 import { FeaturedEpisodeCard, useFeaturedPlayback } from '../components/FeaturedEpisodeCard';
+import { buildFeatured } from '../lib/featured-episode';
 import { SpecialtyPicker } from '../components/SpecialtyPicker';
 import { TopIndex } from '../components/TopIndex';
 import { useSpecialtyPick } from '../lib/use-specialty-pick';
@@ -600,14 +601,20 @@ export async function getStaticProps() {
       const { 'Score Rationale': _omit, ...fields } = r.fields || {};
       return { ...r, fields };
     });
-    return { props: { initialResources }, revalidate: 300 };
+    // "Today's commute" (global pick) rendered on the server so the hero image
+    // is in the HTML and preloaded, instead of arriving after a client fetch
+    // (QA F2 follow-up: the largest paint used to land ~12 s on slow 4G).
+    // Best-effort: a failure here just leaves the client fetch to fill it.
+    let initialFeatured = null;
+    try { initialFeatured = await buildFeatured(''); } catch (e) { console.error('[home] featured pick failed:', e.message); }
+    return { props: { initialResources, initialFeatured }, revalidate: 300 };
   } catch {
     // On a transient error, retry sooner than the normal 5-min window.
-    return { props: { initialResources: [] }, revalidate: 60 };
+    return { props: { initialResources: [], initialFeatured: null }, revalidate: 60 };
   }
 }
 
-export default function Home({ initialResources }) {
+export default function Home({ initialResources, initialFeatured = null }) {
   const router = useRouter();
   const { user, profile, signOut } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -675,9 +682,12 @@ export default function Home({ initialResources }) {
   function setPickKey(next) { setPickKeyRaw(next); track('specialty_pick', { specialty: next || 'cleared' }); }
 
   // "Today's commute": the playable episode in the hero (see /api/featured-episode).
-  const [featured, setFeatured] = useState(null);
-  const [featuredLoaded, setFeaturedLoaded] = useState(false);
+  const [featured, setFeatured] = useState(initialFeatured && initialFeatured.episode ? initialFeatured : null);
+  const [featuredLoaded, setFeaturedLoaded] = useState(!!(initialFeatured && initialFeatured.episode));
   useEffect(() => {
+    // The server already rendered the global pick; only fetch for a specialty
+    // pick (or when the server had nothing).
+    if (!pickKey && initialFeatured && initialFeatured.episode) { setFeatured(initialFeatured); setFeaturedLoaded(true); return; }
     let active = true;
     const qs = pickKey ? `?specialty=${encodeURIComponent(pickKey)}` : '';
     fetch(`/api/featured-episode${qs}`).then(r => r.json())
@@ -1155,6 +1165,7 @@ export default function Home({ initialResources }) {
 
       <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
       <link rel="apple-touch-icon" href="/logo.png" />
+      {initialFeatured?.episode?.image && <link rel="preload" as="image" href={thumb(initialFeatured.episode.image, 384)} fetchPriority="high" />}
 
       {/* JSON-LD structured data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -1196,7 +1207,7 @@ export default function Home({ initialResources }) {
           {/* Nav logo — round mark + wordmark on mobile, wide crop on desktop */}
           <a href="/" className="tdc-navlogo" style={{ display:'flex', alignItems:'center', gap:9, textDecoration:'none', flexShrink:0, color:'#111', minWidth:0 }}>
             <span className="tdc-mob">
-              <img src="/logo.png" alt="" style={{ height:34, width:34, borderRadius:'50%', flexShrink:0 }} />
+              <img src="/logo-96.png" alt="" width={34} height={34} style={{ height:34, width:34, borderRadius:'50%', flexShrink:0 }} />
               <span style={{ fontFamily:FONT_DISPLAY, fontWeight:700, fontSize:15, letterSpacing:-0.2, whiteSpace:'nowrap' }}>The Dental Commute</span>
             </span>
             <span className="tdc-desk"><img src="/wide-logo.png" alt="The Dental Commute" style={{ height:90, width:'auto', marginTop:-23, marginBottom:-23 }} /></span>
