@@ -133,8 +133,13 @@ export async function getStaticProps({ params }) {
     }
 
     return { props: { record, related, ytData, bookData, ogImage: ogImage || null, autoImage: autoImage || null, initialEpisodes, episodeTotal }, revalidate: 300 };
-  } catch {
-    return { notFound: true, revalidate: 60 };
+  } catch (err) {
+    // QA F7: a Supabase hiccup used to become `notFound`, and ISR would replace
+    // a good cached page with a 404 that Google could see. Throwing instead
+    // makes Next keep serving the last good HTML and retry on the next request.
+    // (A genuinely missing or unpublished resource still returns notFound above.)
+    console.error(`[resource/${params.id}] getStaticProps failed:`, err?.message || err);
+    throw err;
   }
 }
 

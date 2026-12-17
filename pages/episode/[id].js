@@ -84,11 +84,14 @@ async function canonicalTwinId(ep) {
 
 export async function getStaticProps({ params }) {
   try {
-    const { data: ep } = await supabase
+    const { data: ep, error: epErr } = await supabase
       .from('episodes')
       .select('id, show_resource_id, show_name, title, description, published_at, link, audio_url, image, duration_seconds, guid')
       .eq('id', params.id)
-      .single();
+      .maybeSingle();
+    // supabase-js reports failures in `error` rather than throwing: a database
+    // outage must not read as "no such episode" (QA F7).
+    if (epErr) throw new Error(`episode ${params.id}: ${epErr.message}`);
 
     if (!ep || !ep.audio_url) return { notFound: true, revalidate: 60 };
     // Journal Briefings episodes have their own richer page (papers, chapters, subscribe).
@@ -98,7 +101,7 @@ export async function getStaticProps({ params }) {
     // and confirm the show itself is live. The public client only sees
     // Published resources, so an archived/missing show reads as null: its
     // episodes 404 rather than leaving a page whose "back to show" link is dead.
-    const [{ data: show }, { data: more }, canonicalId] = await Promise.all([
+    const [{ data: show, error: showErr }, { data: more }, canonicalId] = await Promise.all([
       supabase.from('resources').select('id').eq('id', ep.show_resource_id).maybeSingle(),
       supabase
         .from('episodes')
@@ -109,6 +112,7 @@ export async function getStaticProps({ params }) {
         .limit(6),
       canonicalTwinId(ep),
     ]);
+    if (showErr) throw new Error(`show ${ep.show_resource_id}: ${showErr.message}`);
     if (!show) return { notFound: true, revalidate: 3600 };
 
     return {
@@ -119,8 +123,10 @@ export async function getStaticProps({ params }) {
       },
       revalidate: 3600,
     };
-  } catch {
-    return { notFound: true, revalidate: 60 };
+  } catch (err) {
+    // QA F7: keep the last good page on transient errors (see pages/resource/[id].js).
+    console.error(`[episode/${params.id}] getStaticProps failed:`, err?.message || err);
+    throw err;
   }
 }
 
