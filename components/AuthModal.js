@@ -1,17 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../lib/auth-context';
 import { QUESTION_KEYS, MAX_PICKS, fetchQuizOptions } from '../lib/onboarding';
-import { useEscapeKey } from '../lib/use-escape-key';
+import { useDialog } from '../lib/use-dialog';
 
 const FONT = "'Inter', sans-serif";
 const GREEN = '#2D6A4F';
 const BORDER = '#e5e7eb';
 
-function Overlay({ onClose, children }) {
-  useEscapeKey(true, onClose);
+function Overlay({ onClose, children, label = 'Sign in' }) {
+  const dialog = useDialog(true, onClose, { label });   // focus in, Tab trapped, Esc closes, focus restored (QA F9)
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, padding: 32, width: '100%', maxWidth: 460, fontFamily: FONT }}>
+      <div {...dialog.props} onClick={e => e.stopPropagation()} style={{ outline: 'none', background: '#fff', borderRadius: 14, padding: 32, width: '100%', maxWidth: 460, fontFamily: FONT }}>
         {children}
       </div>
     </div>

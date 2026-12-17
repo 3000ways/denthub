@@ -2509,7 +2509,7 @@ function Login({ onLogin }) {
     e.preventDefault();
     setLoading(true); setError('');
     const r = await fetch('/api/admin/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-    if (r.ok) { onLogin(); } else { setError('Incorrect password'); setPassword(''); }
+    if (r.ok) { onLogin(); } else { const d = await r.json().catch(() => ({})); setError(d.error || 'Incorrect password'); setPassword(''); }
     setLoading(false);
   }
 

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useDialog } from '../lib/use-dialog';
 
 const FONT = "'Inter', sans-serif";
 const GREEN = '#0F6E56';
@@ -76,6 +77,7 @@ export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report'
     };
   }, [open]);
 
+  const dialog = useDialog(open, () => close(), { label: 'Report this page' });
   function close() {
     setOpen(false); setReason(''); setNote(''); setState('idle'); setErrorMsg('');
   }
@@ -126,8 +128,8 @@ export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report'
         <div onMouseDown={close}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 10000,
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onMouseDown={e => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 380, background: '#fff', borderRadius: 12, padding: 22,
+          <div {...dialog.props} onMouseDown={e => e.stopPropagation()}
+            style={{ outline: 'none', width: '100%', maxWidth: 380, background: '#fff', borderRadius: 12, padding: 22,
               fontFamily: FONT, boxShadow: '0 12px 40px rgba(0,0,0,0.2)' }}>
 
             {state === 'done' ? (

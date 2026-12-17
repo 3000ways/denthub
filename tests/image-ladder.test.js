@@ -19,11 +19,11 @@ test('owner or live images go first and duplicates collapse', () => {
   );
 });
 
-test('books try Open Library before the favicon; book cards skip the favicon', () => {
+test('books try Open Library and never fall back to a store favicon (QA F10)', () => {
   const book = { ...base, Type: 'Book', Name: 'Pathways of the Pulp', 'Image URL': 'https://x/h.jpg' };
   const cover = openLibraryCoverSrc(book.Name);
   assert.ok(cover.endsWith('Pathways%20of%20the%20Pulp-M.jpg?default=false'));
-  assert.deepEqual(resourceImages(book), ['https://x/h.jpg', cover, '/api/airtable?logo=example.com']);
+  assert.deepEqual(resourceImages(book), ['https://x/h.jpg', cover]);
   assert.deepEqual(bookCoverImages(book), ['https://x/h.jpg', cover]);
 });
 

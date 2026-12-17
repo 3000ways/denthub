@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEscapeKey } from '../lib/use-escape-key';
+import { useDialog } from '../lib/use-dialog';
 import { useAuth } from '../lib/auth-context';
 import { listPublishedResources } from '../lib/resources-db';
 import { useBookmarks } from '../lib/bookmarks-context';
@@ -710,10 +711,11 @@ export default function Home({ initialResources, initialFeatured = null }) {
     if (new URLSearchParams(window.location.search).get('submit') === '1') setSubmitOpen(true);
   }, []);
   const [submitUrl, setSubmitUrl] = useState('');
+  const [submitEmail, setSubmitEmail] = useState('');   // optional; kept private (resources_private), lets Andrei reply
   const [submitState, setSubmitState] = useState('idle'); // idle | loading | success | error
   const [submitError, setSubmitError] = useState('');
   const [submitResult, setSubmitResult] = useState(null);
-  useEscapeKey(submitOpen, () => setSubmitOpen(false));
+  const submitDialog = useDialog(submitOpen, () => setSubmitOpen(false), { label: 'Suggest a resource' });
   useEscapeKey(showUserMenu, () => setShowUserMenu(false));
 
   useEffect(() => {
@@ -755,7 +757,7 @@ export default function Home({ initialResources, initialFeatured = null }) {
       const res = await fetch('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: submitUrl, turnstileToken: token }),
+        body: JSON.stringify({ url: submitUrl, turnstileToken: token, email: submitEmail.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Something went wrong');
@@ -1740,7 +1742,7 @@ export default function Home({ initialResources, initialFeatured = null }) {
       {/* Submission modal */}
       {submitOpen && (
         <div onClick={() => setSubmitOpen(false)} style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:24 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background:'#fff', borderRadius:10, padding:36, maxWidth:480, width:'100%', boxShadow:'0 8px 40px rgba(0,0,0,0.18)', fontFamily:FONT_BODY }}>
+          <div {...submitDialog.props} onClick={e => e.stopPropagation()} style={{ outline:'none', background:'#fff', borderRadius:10, padding:36, maxWidth:480, width:'100%', boxShadow:'0 8px 40px rgba(0,0,0,0.18)', fontFamily:FONT_BODY }}>
 
             {submitState === 'success' ? (
               <div style={{ textAlign:'center', padding:'12px 0' }}>
@@ -1771,6 +1773,15 @@ export default function Home({ initialResources, initialFeatured = null }) {
                     placeholder="https://..."
                     value={submitUrl}
                     onChange={e => setSubmitUrl(e.target.value)}
+                    disabled={submitState === 'loading'}
+                    style={{ width:'100%', boxSizing:'border-box', padding:'10px 12px', border:'1px solid #ddd', borderRadius:5, fontSize:14, fontFamily:FONT_BODY, marginBottom:16, outline:'none' }}
+                  />
+                  <label style={{ display:'block', fontSize:12, fontWeight:600, color:'#555', marginBottom:6, letterSpacing:'0.05em', textTransform:'uppercase' }}>Your email <span style={{ fontWeight:400, textTransform:'none', letterSpacing:0, color:MUTED }}>(optional, never shown)</span></label>
+                  <input
+                    type="email"
+                    placeholder="So we can tell you when it's listed"
+                    value={submitEmail}
+                    onChange={e => setSubmitEmail(e.target.value)}
                     disabled={submitState === 'loading'}
                     style={{ width:'100%', boxSizing:'border-box', padding:'10px 12px', border:'1px solid #ddd', borderRadius:5, fontSize:14, fontFamily:FONT_BODY, marginBottom:16, outline:'none' }}
                   />
