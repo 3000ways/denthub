@@ -286,6 +286,19 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
   const isPodcast = f.Type === 'Podcast';
   const isYouTube = f.Type === 'YouTube';
   const isBook    = f.Type === 'Book';
+  // Books link wherever the record points (publisher, Amazon, author's site);
+  // the button must say where, not assume Amazon (QA F10).
+  function storeLabel(url) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, '');
+      if (/(^|\.)amazon\./.test(host)) return 'View on Amazon';
+      if (/(^|\.)(barnesandnoble|bn)\.com$/.test(host)) return 'View at Barnes & Noble';
+      if (/(^|\.)quintessence/.test(host)) return 'View at Quintessence';
+      if (/(^|\.)wiley\.com$/.test(host)) return 'View at Wiley';
+      if (/(^|\.)elsevier/.test(host)) return 'View at Elsevier';
+      return `View at ${host}`;
+    } catch { return 'Where to buy'; }
+  }
   const [isClaimed, setIsClaimed] = useState(false);
   const [ownerContent, setOwnerContent] = useState(null);
   const [featuredEpisodes, setFeaturedEpisodes] = useState([]);
@@ -405,7 +418,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                 {f.URL && (
                   <a href={f.URL} target="_blank" rel="noopener noreferrer"
                     style={{ fontSize: 13.5, fontWeight: 600, color: '#fff', background: GREEN, textDecoration: 'none', padding: '11px 22px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    {isYouTube ? 'Subscribe on YouTube →' : isBook ? 'View on Amazon →' : `Visit ${f.Name} →`}
+                    {isYouTube ? 'Subscribe on YouTube →' : isBook ? `${storeLabel(f.URL)} →` : `Visit ${f.Name} →`}
                   </a>
                 )}
                 {isPodcast && (
