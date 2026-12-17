@@ -18,9 +18,9 @@ import { isAdminAuthenticated } from '../../../lib/admin-auth';
 
 export const config = { maxDuration: 60 };
 
-const CLAIM = 120;          // episodes per round (6 AI calls in parallel)
+const CLAIM = 60;           // episodes per round = 3 AI calls through the tagger's small pool
 const BUDGET_MS = 40000;    // stop starting rounds after this
-const MAX_ROUNDS = 4;
+const MAX_ROUNDS = 6;
 
 function authorized(req) {
   const secret = process.env.CRON_SECRET;

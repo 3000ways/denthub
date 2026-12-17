@@ -26,6 +26,7 @@ import { DEFAULT_LAYOUT, resolveLayout, blockHeading } from '../lib/home-layout'
 import { recommendEpisodes } from '../lib/onboarding';
 import { FeaturedEpisodeCard, useFeaturedPlayback } from '../components/FeaturedEpisodeCard';
 import { buildFeatured } from '../lib/featured-episode';
+import { useHasClaims } from '../lib/use-has-claims';
 import { SpecialtyPicker } from '../components/SpecialtyPicker';
 import { TopIndex } from '../components/TopIndex';
 import { useSpecialtyPick } from '../lib/use-specialty-pick';
@@ -620,6 +621,7 @@ export async function getStaticProps() {
 export default function Home({ initialResources, initialFeatured = null }) {
   const router = useRouter();
   const { user, profile, signOut } = useAuth();
+  const hasClaims = useHasClaims(user);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const { bookmarkIds, count: bookmarkCount } = useBookmarks();
   const [showSignIn, setShowSignIn] = useState(false);
@@ -1254,6 +1256,13 @@ export default function Home({ initialResources, initialFeatured = null }) {
                       onMouseLeave={e => e.currentTarget.style.background='#fff'}>
                       🎧 My Listening
                     </Link>
+                    {hasClaims && (
+                      <Link href="/my-resources" style={{ display:'block', padding:'11px 16px', fontSize:13, color:'#333', textDecoration:'none', fontFamily:FONT_BODY, borderBottom:`1px solid ${BORDER}` }}
+                        onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
+                        onMouseLeave={e => e.currentTarget.style.background='#fff'}>
+                        🎙 My resources
+                      </Link>
+                    )}
                     <Link href="/profile" style={{ display:'block', padding:'11px 16px', fontSize:13, color:'#333', textDecoration:'none', fontFamily:FONT_BODY, borderBottom:`1px solid ${BORDER}` }}
                       onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
                       onMouseLeave={e => e.currentTarget.style.background='#fff'}>

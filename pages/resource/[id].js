@@ -431,6 +431,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                 <PinButton resourceId={record.id} onSignInRequired={() => setShowSignIn(true)} />
                 <ShareButton resourceId={record.id} name={f.Name} type={f.Type} variant="labeled" />
                 <span style={{ flex: 1, minWidth: 12 }} />
+                <a href="#claim" style={{ fontSize: 12, color: MUTED, textDecoration: 'none', whiteSpace: 'nowrap' }} title="Claim this listing to edit it and add your bio">{isPodcast ? 'Is this your show?' : 'Is this yours?'}</a>
                 <ReportButton resourceId={record.id} name={f.Name} />
               </div>
             </div>
@@ -602,7 +603,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
           )}
 
           {/* Claim this page */}
-          <div style={{ marginTop: 40, textAlign: 'center' }}>
+          <div id="claim" style={{ marginTop: 40, textAlign: 'center', scrollMarginTop: 90 }}>
             <div style={{ fontSize: 12, color: '#aaa', marginBottom: 10 }}>
               Are you the creator of {f.Name}? Claim this page to correct the info, add your links, and feature your favorite episodes.
             </div>

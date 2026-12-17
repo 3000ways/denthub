@@ -8,6 +8,7 @@ import { EpisodeBookmarkProvider } from '../lib/episode-bookmarks-context';
 import { VotesProvider } from '../lib/votes-context';
 import { PlayerProvider, usePlayer } from '../lib/player-context';
 import PlayerBar from '../components/PlayerBar';
+import Toast from '../components/Toast';
 
 // Google Analytics 4 Measurement ID. Public by design (it ships in the page),
 // so a hardcoded fallback is fine; can be overridden via a Vercel env var.
@@ -35,6 +36,7 @@ function AppShell({ Component, pageProps }) {
         <Component {...pageProps} />
       </div>
       <PlayerBar />
+      <Toast />
     </>
   );
 }

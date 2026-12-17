@@ -42,6 +42,16 @@ export default async function handler(req, res) {
     if (fetchErr || !claim) return res.status(404).json({ error: 'Claim not found' });
 
     const status = action === 'approve' ? 'approved' : 'rejected';
+    if (action === 'approve') {
+      // One approved owner per listing (QA F19): a second owner's content writes
+      // are refused by RLS silently, so refuse the double approval here instead.
+      const { data: other } = await db.from('resource_claims').select('id, claimant_name, contact_email, created_at')
+        .eq('resource_id', claim.resource_id).eq('status', 'approved').neq('id', claimId).limit(1);
+      if (other && other.length) {
+        const o = other[0];
+        return res.status(409).json({ error: `This listing already has an approved owner (claim #${o.id}, ${o.claimant_name || o.contact_email}, ${String(o.created_at).slice(0, 10)}). Reject that claim first if ownership should change.` });
+      }
+    }
     const { error } = await db.from('resource_claims').update({ status, reviewed_at: new Date().toISOString() }).eq('id', claimId);
     if (error) return res.status(500).json({ error: error.message });
 
