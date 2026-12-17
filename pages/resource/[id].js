@@ -24,6 +24,7 @@ const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
 const GREEN = '#0F6E56';
 const BORDER = '#e8e8e8';
+const MUTED = '#6f6f6a';   // small-label grey (same as the home page)
 
 // "Listen on" / platform pill used in the hero button cluster.
 const CHIP = { fontSize: 13, fontWeight: 500, color: '#333', background: '#fafafa', textDecoration: 'none', padding: '9px 16px', borderRadius: 20, border: `1px solid ${BORDER}`, display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' };
