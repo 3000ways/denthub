@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { friendlyWriteError } from '../lib/supabase-errors';
 import { useAuth } from '../lib/auth-context';
 import { supabase } from '../lib/supabase';
 
@@ -25,6 +26,7 @@ export function ClaimButton({ resourceId, resourceName, onSignInRequired }) {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
     if (!user) { setMyClaim(null); return; }
@@ -78,7 +80,9 @@ export function ClaimButton({ resourceId, resourceName, onSignInRequired }) {
       claimant_role: role.trim() || null, message: message.trim() || null,
     }).select('id, status, created_at').single();
     setSubmitting(false);
-    if (!error) {
+    if (error) { setSubmitError(friendlyWriteError(error, 'send your claim')); return; }   // QA F19: used to fail silently
+    setSubmitError('');
+    {
       setMyClaim(data); setOpen(false);
       // Email Andrei (fire-and-forget; the endpoint sends at most once per claim).
       fetch('/api/notify-owner', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -144,6 +148,7 @@ export function ClaimButton({ resourceId, resourceName, onSignInRequired }) {
             style={{ width: '100%', padding: '8px 10px', border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 13, fontFamily: FONT, marginBottom: 14, minHeight: 60, resize: 'vertical', boxSizing: 'border-box' }} />
 
           <div style={{ display: 'flex', gap: 8 }}>
+            {submitError && <div role="alert" style={{ fontSize: 12, color: '#8a3a3a', background: '#fff5f5', border: '1px solid #f0c0c0', borderRadius: 6, padding: '8px 10px', marginBottom: 10 }}>{submitError}</div>}
             <button onClick={submit} disabled={submitting || !email.trim()} style={{
               flex: 1, fontSize: 13, fontWeight: 600, padding: '9px 14px', borderRadius: 6,
               border: 'none', background: GREEN, color: '#fff',

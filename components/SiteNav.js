@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useHasClaims } from '../lib/use-has-claims';
 import { useAuth } from '../lib/auth-context';
 import { useBookmarks } from '../lib/bookmarks-context';
 import { useEscapeKey } from '../lib/use-escape-key';
@@ -10,6 +11,7 @@ const FONT = "'Inter', system-ui, -apple-system, sans-serif";
 
 export default function SiteNav() {
   const { user, profile, signOut, signInWithGoogle } = useAuth();
+  const hasClaims = useHasClaims(user);
   const { count: bookmarkCount } = useBookmarks();
   const [showMenu, setShowMenu] = useState(false);
   const [isMobile, setIsMobile] = useState(null);
@@ -123,6 +125,14 @@ export default function SiteNav() {
                     onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
                     🔖 Saved{bookmarkCount > 0 ? ` (${bookmarkCount})` : ''}
                   </Link>
+                  {hasClaims && (
+                    <Link href="/my-resources"
+                      style={{ display: 'block', padding: '11px 16px', fontSize: 13, color: '#333', textDecoration: 'none', fontFamily: FONT, borderBottom: `1px solid ${BORDER}` }}
+                      onMouseEnter={e => e.currentTarget.style.background = '#faf9f6'}
+                      onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+                      🎙 My resources
+                    </Link>
+                  )}
                   <Link href="/about"
                     style={{ display: 'block', padding: '11px 16px', fontSize: 13, color: '#333', textDecoration: 'none', fontFamily: FONT, borderBottom: `1px solid ${BORDER}` }}
                     onMouseEnter={e => e.currentTarget.style.background = '#faf9f6'}

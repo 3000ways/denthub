@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { showToast } from '../lib/toast';
+import { friendlyWriteError } from '../lib/supabase-errors';
 import { useAuth } from '../lib/auth-context';
 import { useVotes } from '../lib/votes-context';
 
@@ -62,10 +64,21 @@ export function CommunitySection({ resourceId, kind = 'save', onSignInRequired }
     if (!user) { onSignInRequired(); return; }
     if (!commentText.trim()) return;
     setSubmitting(true);
-    await supabase.from('comments').insert({ resource_id: resourceId, user_id: user.id, text: commentText.trim() });
+    const { error } = await supabase.from('comments').insert({ resource_id: resourceId, user_id: user.id, text: commentText.trim() });
+    if (error) { showToast(friendlyWriteError(error, 'post your comment')); setSubmitting(false); return; }   // QA F19
     setCommentText('');
     await loadComments();
     setSubmitting(false);
+  }
+
+  // Own comments can be removed (QA F20; the table has had an own-row DELETE
+  // policy all along, there was just no button).
+  async function deleteComment(commentId) {
+    if (!user) return;
+    if (!window.confirm('Delete your comment? This cannot be undone.')) return;
+    const { error } = await supabase.from('comments').delete().eq('id', commentId).eq('user_id', user.id);
+    if (error) { showToast(friendlyWriteError(error, 'delete your comment')); return; }
+    setComments(prev => prev.filter(c => c.id !== commentId));
   }
 
   async function toggleCommentUpvote(commentId, alreadyUpvoted) {
@@ -205,12 +218,19 @@ export function CommunitySection({ resourceId, kind = 'save', onSignInRequired }
                     </span>
                   </div>
                   <div style={{ fontSize: 13, color: '#444', lineHeight: 1.5, marginBottom: 8 }}>{c.text}</div>
-                  <button onClick={() => toggleCommentUpvote(c.id, userUpvoted)} style={{
-                    fontSize: 11, color: userUpvoted ? GREEN : '#aaa', background: 'none', border: 'none',
-                    cursor: 'pointer', fontFamily: FONT, padding: 0, fontWeight: userUpvoted ? 600 : 400,
-                  }}>
-                    ▲ {upvoteCount > 0 ? upvoteCount : ''} Helpful
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <button onClick={() => toggleCommentUpvote(c.id, userUpvoted)} style={{
+                      fontSize: 11, color: userUpvoted ? GREEN : '#aaa', background: 'none', border: 'none',
+                      cursor: 'pointer', fontFamily: FONT, padding: 0, fontWeight: userUpvoted ? 600 : 400,
+                    }}>
+                      ▲ {upvoteCount > 0 ? upvoteCount : ''} Helpful
+                    </button>
+                    {user && c.user_id === user.id && (
+                      <button onClick={() => deleteComment(c.id)} aria-label="Delete your comment" style={{ fontSize: 11, color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', fontFamily: FONT, padding: 0 }}>
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
