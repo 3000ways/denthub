@@ -475,3 +475,26 @@ Deleting the auth user through `/api/delete-account` removes every row above (al
 list, and the FKs cascade). **Nothing from the anonymous sweep needs cleanup:** no report, vote or
 submission was sent (Turnstile cannot be automated). Raw results and screenshots live only in the
 session scratch directory, not in the repository.
+
+## 8. Re-test, 2026-12-18 (after PRs #122–#129)
+
+Anonymous automated re-run of every row that failed or was partial in pass 1 and can be checked without an account. All 17 checks pass; details and screenshots in the session scratch folder (not in the repo).
+
+| Row | Pass 1 | Now | Evidence |
+|---|---|---|---|
+| X05 home (F2) | FAIL: 49, LCP 13.3 s, 60.9 MB | PASS | Lighthouse mobile 90, LCP 2.0 s, CLS 0, 2.65 MB |
+| X05 resource / episode | PASS | PASS | 97 / 87–96; episode page still carried 8.3 MB of full-size art, fixed in Minor batch 2 |
+| V20 (F6) | FAIL: 0 episode links | PASS | /browse?tag=Endodontics 24 of 24 tiles link to the episode page; home 87 |
+| L04 (F5) | FAIL | PASS | "Close player" button removes the bar, no console errors |
+| L07 (F4) | FAIL | PASS | blocked audio → amber notice with Try again and Go to the show |
+| L12 | PARTIAL "190:28" | PASS | 1:11:17 |
+| V21 (F8) | FAIL: silent redirect | PASS | /saved, /profile, /my-resources keep their URL and show the sign-in prompt |
+| X07 (F9) | FAIL | PASS | Submit, Report and sign-in dialogs: focus moves in, 8 Tabs stay inside, Esc closes, focus returns. Esc does not reach the page while focus is inside the Turnstile iframe (cross-origin limit; the × works) |
+| V16 (F10) | FAIL | PASS | "View at Elsevier →", publisher jacket image, no favicon |
+| V01 / V02 (F11) | PARTIAL | PASS | hero description is the episode's own text; no URL, sponsor or code; no overflow at 390 px |
+| X13 (F1) | FAIL | PASS | fake episode POST → 404 |
+| X14 (F12) | FAIL | PASS | 663 public records, none with the three private fields |
+| F17 | FAIL | PASS (route) | wrong password → 401 JSON; lockout threshold not exercised |
+| X19 / X20 | PASS / PARTIAL | PASS | 20 + 20 random pages: all 200, no overflow at 390 px |
+
+Not re-tested here (need an account or a person): the signed-in rows D02–D20 and O-rows, and the manual checklist in section 5. The DMARC record (F18) is still to be added in Cloudflare by Andrei.
