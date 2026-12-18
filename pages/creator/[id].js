@@ -6,6 +6,7 @@ import { useRouter } from 'next/router';
 import SiteNav from '../../components/SiteNav';
 import { useAuth } from '../../lib/auth-context';
 import { supabase } from '../../lib/supabase';
+import { authHeaders } from '../../lib/auth-headers';
 
 const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -78,7 +79,7 @@ export default function CreatorEditor() {
   // Load resource data + any pending edit proposal + owner content + episodes.
   useEffect(() => {
     if (claimStatus !== 'approved' || !id) return;
-    fetch(`/api/creator/resource?id=${id}`).then(r => r.json()).then(d => {
+    authHeaders().then(h => fetch(`/api/creator/resource?id=${id}`, { headers: h })).then(r => r.json()).then(d => {
       if (d.error) return;
       setResource(d);
       setFields({
