@@ -1072,7 +1072,7 @@ export default function Home({ initialResources, initialFeatured = null }) {
               <div style={{ fontSize:10, letterSpacing:'0.12em', textTransform:'uppercase', color:MUTED, fontWeight:600, display:'flex', alignItems:'center', gap:5 }}>
                 <span style={{ display:'inline-block', width:7, height:7, borderRadius:'50%', background:'#e53e3e', animation:'livePulse 1.4s ease-in-out infinite' }} />
                 Live from the feeds
-                <style>{`@keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(0.7)} }`}</style>
+                <style>{`@keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(0.7)} } @media (prefers-reduced-motion: reduce) { [style*="livePulse"] { animation: none !important; } }`}</style>
               </div>
             </div>
             {/* Both sub-rows scroll like the other carousels; the box + labels stay. */}

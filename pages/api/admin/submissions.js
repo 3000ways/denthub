@@ -1,5 +1,6 @@
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
-import { adminListResources, adminUpdateResource, adminUpdateResources } from '../../../lib/resources-db-admin';
+import { adminListResources, adminUpdateResource, adminUpdateResources, adminGetResource } from '../../../lib/resources-db-admin';
+import { harvestShow } from '../../../lib/harvester';
 
 export default async function handler(req, res) {
   if (!isAdminAuthenticated(req)) return res.status(401).json({ error: 'Unauthorized' });
@@ -28,11 +29,21 @@ export default async function handler(req, res) {
       }
 
       // Single record
+      if (action === 'approve') {
+        // A listing needs a name, a link and a type before it goes public (QA A02).
+        const cur = await adminGetResource(id, { select: 'id, name, url, type' });
+        const missing = ['Name', 'URL', 'Type'].filter(k => !cur || !String(cur.fields[k] || '').trim());
+        if (missing.length) return res.status(400).json({ error: `Fill in ${missing.join(', ')} before approving.` });
+      }
       const fields = {
         'Submission Status': action === 'approve' ? 'Approved' : 'Rejected',
         ...(action === 'approve' ? { Status: 'Published' } : {}),
       };
       const record = await adminUpdateResource(id, fields);
+      // A newly published podcast gets its episodes now rather than on the first visit.
+      if (action === 'approve' && record.fields.Type === 'Podcast' && record.fields['RSS Feed URL']) {
+        try { await harvestShow(id, { throttleMs: 0 }); } catch { /* best-effort */ }
+      }
       return res.status(200).json(record);
     } catch (e) {
       return res.status(500).json({ error: e.message });

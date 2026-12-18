@@ -135,6 +135,7 @@ export default function BrowsePage({ tag, kind, initialItems, total }) {
         <title>{`${tag} — Dental podcast episodes | The Dental Commute`}</title>
         <meta name="description" content={`${total.toLocaleString('en-US')} dental podcast episodes on ${tag}, newest first — curated for dentists on The Dental Commute.`} />
         <link rel="canonical" href={`https://thedentalcommute.com/browse?tag=${encodeURIComponent(tag)}`} />
+        <meta property="og:url" content={`https://thedentalcommute.com/browse?tag=${encodeURIComponent(tag)}`} />
         <meta property="og:title" content={`${tag} — The Dental Commute`} />
         <meta property="og:description" content={`Dental podcast episodes on ${tag}, curated for dentists.`} />
         <meta property="og:image" content="https://thedentalcommute.com/og-image.jpg" />
