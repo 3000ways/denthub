@@ -43,16 +43,17 @@ export default function SiteNav() {
         height: 53, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         fontFamily: FONT, position: 'relative', overflow: 'visible',
       }}>
-        {/* Logo — bursts down out of the bar on mobile (matches the home page), wide crop on desktop */}
-        <Link href="/" style={{ flexShrink: 0, display: 'flex', alignItems: isMobile ? 'flex-start' : 'center',
-          ...(isMobile ? { position: 'absolute', top: 3, left: 14, zIndex: 101 } : { overflow: 'hidden', height: 44 }) }}>
+        {/* Logo — round mark + wordmark on mobile, wide crop on desktop (same as the home page nav) */}
+        <Link href="/" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: '#111', minWidth: 0,
+          ...(isMobile ? {} : { overflow: 'hidden', height: 44 }) }}>
           {isMobile
-            ? <img src="/logo.png" alt="The Dental Commute" style={{ height: 135, width: 'auto', display: 'block' }} />
+            ? <>
+                <img src="/logo-96.png" alt="" width={34} height={34} style={{ height: 34, width: 34, borderRadius: '50%', flexShrink: 0 }} />
+                <span style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: 15, letterSpacing: -0.2, whiteSpace: 'nowrap' }}>The Dental Commute</span>
+              </>
             : <img src="/wide-logo.png" alt="The Dental Commute" style={{ height: 90, width: 'auto', marginTop: -23, marginBottom: -23, display: 'block' }} />
           }
         </Link>
-        {/* Spacer so the right-side controls don't sit under the bursting logo */}
-        {isMobile && <div style={{ width: 135, flexShrink: 0 }} />}
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 20, flexShrink: 0 }}>
@@ -64,9 +65,9 @@ export default function SiteNav() {
             </Link>
           )}
 
-          {/* Submit a resource */}
+          {/* Submit a resource — a quiet text link, like the home nav (Play is the only green button) */}
           <Link href="/?submit=1"
-            style={{ fontSize: isMobile ? 11 : 12, padding: isMobile ? '6px 12px' : '7px 18px', borderRadius: 4, background: GREEN, color: '#fff', textDecoration: 'none', fontWeight: 600, letterSpacing: 0.3, whiteSpace: 'nowrap', boxShadow: '0 1px 4px rgba(15,110,86,0.25)', flexShrink: 0 }}>
+            style={{ fontSize: 13, color: '#555', textDecoration: 'none', fontWeight: 500, flexShrink: 0, whiteSpace: 'nowrap' }}>
             {isMobile ? 'Submit' : 'Submit a resource'}
           </Link>
 

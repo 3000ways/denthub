@@ -128,7 +128,7 @@ export function Pinboard({ resources = [], isMobile = false }) {
     // available, then keep the newest SLOTS that resolve.
     supabase
       .from('pins')
-      .select('id, user_id, resource_id, episode_id, pinner_specialty, pinner_region, is_anonymous, created_at')
+      .select(`id, ${user ? 'user_id, ' : ''}resource_id, episode_id, pinner_specialty, pinner_region, is_anonymous, created_at`)   // anon cannot read user_id (0040)
       .order('created_at', { ascending: false })
       .limit(SLOTS * 4)
       .then(async ({ data }) => {
@@ -151,7 +151,7 @@ export function Pinboard({ resources = [], isMobile = false }) {
         if (!cancelled) setLoaded(true);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [user?.id]);
 
   // Normalize each pin to a card (resource OR episode); drop unresolved; keep newest SLOTS.
   const byId = new Map(resources.map(r => [r.id, r]));
