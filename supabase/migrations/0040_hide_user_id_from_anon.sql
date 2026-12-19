@@ -5,8 +5,10 @@
 -- votes, comments, pins and owned shows through a stable key. The anon role now
 -- gets SELECT on every column except user_id; the authenticated role keeps full
 -- SELECT (a signed-in dentist needs user_id to see which comment or pin is their
--- own). PostgREST refuses `select=*` for a role with column-level grants, so the
--- anonymous code paths name their columns explicitly (components/Community.js,
+-- own). PostgREST refuses `select=*` for a role with column-level grants, and it
+-- also refuses an embed that joins THROUGH the hidden column (comments ->
+-- profiles(...) walks comments.user_id), so the anonymous code paths name their
+-- columns explicitly and do not embed profiles (components/Community.js,
 -- components/Pinboard.js, lib/votes-context.js). Apply together with that code.
 do $$
 declare t text; cols text;
