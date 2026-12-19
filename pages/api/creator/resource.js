@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       clinicalDepth: f['Clinical Depth Score'] ?? null,
       final: f['Final Score'] ?? null,
     },
-    scoreRationale: f['Score Rationale'] || '',
+    scoreRationale: String(f['Score Rationale'] || '').replace(/\s+([.,;:!?])/g, '$1').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').trim(),   // citation markers were stripped upstream and left " ."
     lastJudged: f['Last Judged'] || null,
   });
 }

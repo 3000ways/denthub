@@ -260,7 +260,7 @@ export default function EpisodePage({ ep, more, canonicalId }) {
             </div>
 
             {ep.descriptionText && (
-              <p style={{ fontSize: 14, color: '#444', lineHeight: 1.75, margin: '26px 0 0', whiteSpace: 'pre-line' }}>
+              <p style={{ fontSize: 14, color: '#444', lineHeight: 1.75, margin: '26px 0 0', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
                 {ep.descriptionText}
               </p>
             )}

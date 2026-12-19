@@ -215,8 +215,8 @@ export default function MyListening() {
                   : 0;
 
                 return (
-                  <div key={row.id} style={{ display: 'flex', gap: 14, padding: '16px 0',
-                    borderBottom: `1px solid ${BORDER}`, alignItems: 'flex-start' }}>
+                  <div key={row.id} style={{ display: 'flex', gap: 14, padding: '14px 14px', marginBottom: 10,
+                    background: '#fff', border: `1px solid ${BORDER}`, borderRadius: 10, alignItems: 'flex-start' }}>
 
                     {/* Artwork */}
                     <div onClick={() => handlePlay(ep)}

@@ -50,7 +50,8 @@ export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report'
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(defaultReason);
   const [note, setNote] = useState(notePrefix);
-  const [state, setState] = useState('idle'); // idle | submitting | done | error
+  const [state, setState] = useState('idle');
+  const [duplicate, setDuplicate] = useState(false);   // same visitor already reported this today (QA V27) // idle | submitting | done | error
   const [errorMsg, setErrorMsg] = useState('');
   const widgetRef = useRef(null);
   const widgetIdRef = useRef(null);
@@ -105,6 +106,7 @@ export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report'
         tokenRef.current = '';
         return;
       }
+      setDuplicate(!!data.duplicate);
       setState('done');
     } catch {
       setErrorMsg('Could not send your report. Please try again.');
@@ -135,7 +137,7 @@ export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report'
             {state === 'done' ? (
               <div style={{ textAlign: 'center', padding: '10px 0' }}>
                 <div style={{ fontSize: 34, marginBottom: 8 }}>✓</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#111', marginBottom: 6 }}>Thanks — we'll take a look</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#111', marginBottom: 6 }}>{duplicate ? 'Already received — thank you' : 'Thanks — we\'ll take a look'}</div>
                 <div style={{ fontSize: 13, color: '#888', lineHeight: 1.5, marginBottom: 18 }}>
                   Your report was sent to our team. We review every flag.
                 </div>

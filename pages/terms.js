@@ -13,7 +13,6 @@ export default function TermsOfService() {
     <>
     <Head>
       <title>Terms of Service — The Dental Commute</title>
-      <meta name="robots" content="noindex" />
     </Head>
     <div style={{ background: '#f5f2eb', backgroundImage: 'radial-gradient(#c2b89a 1px, transparent 1px)', backgroundSize: '22px 22px', minHeight: '100vh', fontFamily: FONT_BODY }}>
       <SiteNav />
