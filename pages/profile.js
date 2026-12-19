@@ -411,7 +411,7 @@ export default function ProfilePage() {
                   <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', background:'#fff8f8',
                     border:'1px solid #f5c6c2', borderRadius:8, padding:'10px 16px' }}>
                     <span style={{ fontSize:12, color:'#c0392b', fontWeight:500 }}>
-                      {deleteError || 'This permanently deletes all your data. Sure?'}
+                      {deleteError || 'This permanently deletes your profile, saved shows and episodes, listening history, votes, comments, pins and any listing claims or creator content. Your pins, comments and creator sections disappear from the site. Sure?'}
                     </span>
                     <button onClick={handleDeleteAccount}
                       style={{ fontSize:12, padding:'5px 14px', borderRadius:5, background:'#c0392b', color:'#fff',

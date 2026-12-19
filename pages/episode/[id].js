@@ -10,6 +10,7 @@ import { ReportButton } from '../../components/ReportButton';
 import { SignInModal } from '../../components/AuthModal';
 import { usePlayer } from '../../lib/player-context';
 import { supabase } from '../../lib/supabase';
+import { thumb } from '../../lib/image-ladder';
 
 const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -228,7 +229,7 @@ export default function EpisodePage({ ep, more, canonicalId }) {
           <div style={{ background: 'rgba(255,255,255,0.6)', borderRadius: 14, padding: 32, border: `1px solid ${BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)', marginBottom: 24 }}>
             <div style={{ display: 'flex', gap: 22, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               {ep.image && (
-                <img src={ep.image} alt={ep.show_name || ''}
+                <img src={thumb(ep.image, 384)} alt={ep.show_name || ''}
                   style={{ width: 132, height: 132, borderRadius: 10, objectFit: 'cover', flexShrink: 0, boxShadow: '0 4px 16px rgba(0,0,0,0.14)' }} />
               )}
               <div style={{ flex: 1, minWidth: 240 }}>
@@ -284,7 +285,7 @@ export default function EpisodePage({ ep, more, canonicalId }) {
                     onMouseEnter={e => e.currentTarget.style.background = '#fafaf8'}
                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                     {m.image
-                      ? <img src={m.image} alt="" style={{ width: 44, height: 44, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
+                      ? <img src={thumb(m.image, 128)} alt="" style={{ width: 44, height: 44, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
                       : <div style={{ width: 44, height: 44, borderRadius: 6, background: '#f0ede8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#ccc', flexShrink: 0 }}>🎙</div>}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 500, color: '#111', lineHeight: 1.35, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{m.title}</div>

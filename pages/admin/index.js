@@ -1044,6 +1044,11 @@ function ScoringTab() {
 
   return (
     <div>
+      {status?.stale && (
+        <div style={{ background: '#fff8e8', border: '1px solid #e0b060', color: '#7a4d00', borderRadius: 8, padding: '10px 14px', fontSize: 13, marginBottom: 14 }}>
+          ⚠ The daily scoring cron has not logged a run for {status.staleDays} days (last: {ago(status.newestRunAt)}). Check Vercel → Cron Jobs; the buttons below run a pass by hand.
+        </div>
+      )}
       <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111', margin: '0 0 6px' }}>Score Resources</h2>
       <p style={{ fontSize: 13, color: '#888', marginBottom: 14, lineHeight: 1.6 }}>
         Every ranking score is computed from <strong>real, measurable signals</strong> instead of being guessed — then
@@ -1277,11 +1282,16 @@ function ClaimsTab() {
   }, [showInvite]);
 
   async function act(claimId, action) {
+    let note = null;
+    if (action === 'reject') {
+      note = window.prompt('Short reason the owner will see on their dashboard (optional):', '');
+      if (note === null) return;   // cancelled
+    }
     setActing(claimId);
     try {
       const r = await fetch('/api/admin/claims', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claimId, action }),
+        body: JSON.stringify({ claimId, action, note }),
       });
       const d = await r.json();
       if (d.error) { alert(d.error); return; }
