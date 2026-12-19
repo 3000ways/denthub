@@ -86,7 +86,7 @@ export function FeaturedEpisodeCard({ featured, loaded, playback, isMobile, onSi
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: MUTED, fontWeight: 700 }}>
           <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: GREEN, display: 'inline-block', animation: playback.isPlaying ? 'tdcPulse 1.4s ease-in-out infinite' : 'none' }} />
           Today&rsquo;s commute
-          <style>{`@keyframes tdcPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}} @media (prefers-reduced-motion: reduce){ [style*="tdcPulse"]{ animation: none !important; } }`}</style>
+          <style>{`@keyframes tdcPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}} @media (prefers-reduced-motion: reduce){ [style*=tdcPulse]{ animation: none !important; } }`}</style>
         </div>
         {featured.pick && <span style={{ fontSize: 11, fontWeight: 600, color: GREEN, background: '#E8F5F0', borderRadius: 10, padding: '2px 8px' }}>For your specialty</span>}
       </div>
