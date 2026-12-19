@@ -47,7 +47,10 @@ export function CommunitySection({ resourceId, kind = 'save', onSignInRequired }
   async function loadComments() {
     const { data } = await supabase
       .from('comments')
-      .select('*, profiles(full_name, role, specialty, npi_verified, province_state), comment_upvotes(user_id)')
+      // Signed-out visitors cannot read user_id (migration 0040); they only need counts.
+      .select(user
+        ? '*, profiles(full_name, role, specialty, npi_verified, province_state), comment_upvotes(user_id)'
+        : 'id, resource_id, text, created_at, profiles(full_name, role, specialty, npi_verified, province_state), comment_upvotes(comment_id)')
       .eq('resource_id', resourceId)
       .order('created_at', { ascending: false });
     setComments(data || []);
