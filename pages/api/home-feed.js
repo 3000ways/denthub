@@ -3,6 +3,8 @@
 // given day, so it's heavily cacheable.
 
 import { buildDiscoverFeed, countNewToday } from '../../lib/home-feed';
+import { loadShowShares } from '../../lib/specialty-scope';
+import { isOffSpecialtyShow } from '../../lib/specialty-rules';
 
 // The home page passes the admin's Discover curation (from the active layout) as
 // query params so it applies in both live and draft-preview, and stays cacheable.
@@ -26,8 +28,17 @@ function parseCuration(query) {
 export default async function handler(req, res) {
   try {
     const daySeed = Math.floor(Date.now() / 86400000); // rotates once per day
+    const curation = parseCuration(req.query);
+    // With a clinical pick, keep shows dedicated to a different specialty out of
+    // every row (an endodontist's "Marketing" row shouldn't be OrthoPreneurs).
+    if (curation.pin && curation.pin.kind === 'interest') {
+      const shares = await loadShowShares();
+      const exclude = new Set();
+      for (const [showId, rows] of shares) if (isOffSpecialtyShow(rows, curation.pin.tag)) exclude.add(showId);
+      curation.excludeShows = exclude;
+    }
     const [rows, newToday] = await Promise.all([
-      buildDiscoverFeed(daySeed, parseCuration(req.query)),
+      buildDiscoverFeed(daySeed, curation),
       countNewToday(),
     ]);
     // Cache for an hour at the edge; rotation only changes daily anyway.

@@ -3,8 +3,9 @@
 // The brand promise is literally the commute, so the home page offers a
 // 15 / 30 / 45+ minute pick and fills a carousel with fresh episodes of that
 // length from the best-ranked podcasts (one per show, rank-ordered). Optional
-// `?specialty=<pick key>` (lib/specialties.js) prefers that specialty's shows
-// and falls back to the global set when it is too thin to fill a row.
+// `?specialty=<pick key>` (lib/specialties.js) leads with episodes tagged with
+// that specialty, drops shows dedicated to a different specialty, and tops up
+// with general episodes (`matched` = how many came from the specialty).
 //
 // Buckets (minutes): 15 → 5–18, 30 → 18–38, 45 → 38–95. Episodes with no
 // duration are excluded here (they can't be matched to a drive).
@@ -14,6 +15,7 @@ import { listPublishedResources } from '../../lib/resources-db';
 import { isPublicAiVoice } from '../../lib/voice';
 import { findPick, formatMinutes } from '../../lib/specialties';
 import { setCdnCache } from '../../lib/cdn-cache';
+import { loadShowShares, eligibleShows } from '../../lib/specialty-scope';
 
 export const BUCKETS = {
   15: { min: 5 * 60,  max: 18 * 60 },
@@ -36,9 +38,10 @@ function stripHtml(str) {
     .replace(/&nbsp;/g, ' ').replace(/&#\d+;/g, '').replace(/&[a-z]+;/g, '').replace(/\s+/g, ' ').trim();
 }
 
-async function fetchEpisodes(showIds, bucket, sinceIso) {
+async function fetchEpisodes(showIds, bucket, sinceIso, tag = null) {
+  if (!showIds.length) return [];
   const { min, max } = BUCKETS[bucket];
-  const { data, error } = await supabase
+  let q = supabase
     .from('episodes')
     .select('id, show_resource_id, show_name, title, description, published_at, audio_url, image, guid, duration_seconds')
     .in('show_resource_id', showIds)
@@ -46,7 +49,9 @@ async function fetchEpisodes(showIds, bucket, sinceIso) {
     .gte('duration_seconds', min)
     .lte('duration_seconds', max)
     .gte('published_at', sinceIso)
-    .lte('published_at', new Date().toISOString())
+    .lte('published_at', new Date().toISOString());
+  if (tag) q = q.overlaps('quiz_tags', [tag]);
+  const { data, error } = await q
     .order('published_at', { ascending: false, nullsFirst: false })
     .limit(FETCH_POOL);
   if (error) throw new Error(`episodes: ${error.message}`);
@@ -83,35 +88,48 @@ function buildRow(rows, shows) {
 
 async function build(bucket, pickKey) {
   const pick = findPick(pickKey);
-  const records = await listPublishedResources({
-    type: 'Podcast',
-    select: 'id, name, final_score, specialty, voice_type, voice_status, image_url, auto_image_url',
-  });
+  const [records, shares] = await Promise.all([
+    listPublishedResources({
+      type: 'Podcast',
+      select: 'id, name, final_score, voice_type, voice_status, image_url, auto_image_url',
+    }),
+    pick ? loadShowShares() : null,
+  ]);
   const shows = records
     .filter(r => r.fields['Final Score'] != null && !isPublicAiVoice(r.fields))
     .map(r => ({
       id: r.id, name: r.fields.Name,
       image: r.fields['Image URL'] || r.fields['Auto Image URL'] || null,
-      specialties: Array.isArray(r.fields.Specialty) ? r.fields.Specialty : [],
     }));
   const since = days => new Date(Date.now() - days * 86400000).toISOString();
 
-  // Specialty-scoped attempt first (only when the pick maps to a resource specialty).
-  if (pick && pick.specialty) {
-    const spec = shows.filter(s => s.specialties.includes(pick.specialty)).slice(0, TOP_SHOWS);
-    if (spec.length) {
-      const ids = spec.map(s => s.id);
-      let items = buildRow(await fetchEpisodes(ids, bucket, since(FRESH_DAYS)), spec);
-      if (items.length < MIN_SCOPED) items = buildRow(await fetchEpisodes(ids, bucket, since(WIDE_DAYS)), spec);
-      if (items.length >= MIN_SCOPED) return { items, bucket, pick: pick.key };
-    }
-  }
+  const globalRow = async list => {
+    const top = list.slice(0, TOP_SHOWS);
+    const ids = top.map(s => s.id);
+    let items = buildRow(await fetchEpisodes(ids, bucket, since(FRESH_DAYS)), top);
+    if (items.length < MIN_SCOPED) items = buildRow(await fetchEpisodes(ids, bucket, since(WIDE_DAYS)), top);
+    return items;
+  };
 
-  const top = shows.slice(0, TOP_SHOWS);
-  const ids = top.map(s => s.id);
-  let items = buildRow(await fetchEpisodes(ids, bucket, since(FRESH_DAYS)), top);
-  if (items.length < MIN_SCOPED) items = buildRow(await fetchEpisodes(ids, bucket, since(WIDE_DAYS)), top);
-  return { items, bucket, pick: null };
+  if (!pick) return { items: await globalRow(shows), bucket, pick: null, matched: 0 };
+
+  // With a pick: never show another specialty's dedicated shows (OrthoPreneurs
+  // for an endodontist), then lead with episodes the pick's tag is on — from
+  // ANY ranked show, not just shows labelled with the specialty (the labels are
+  // too sparse and too noisy to scope by) — and top up with the best general
+  // episodes so the row is never thin.
+  const eligible = eligibleShows(shows, shares, pick);
+  const ids = eligible.map(s => s.id);
+  let scoped = buildRow(await fetchEpisodes(ids, bucket, since(FRESH_DAYS), pick.tag), eligible);
+  if (scoped.length < ROW_SIZE) scoped = buildRow(await fetchEpisodes(ids, bucket, since(WIDE_DAYS), pick.tag), eligible);
+
+  let items = scoped;
+  if (items.length < ROW_SIZE) {
+    const have = new Set(items.map(i => i.resourceId));
+    const filler = (await globalRow(eligible)).filter(i => !have.has(i.resourceId));
+    items = [...items, ...filler].slice(0, ROW_SIZE);
+  }
+  return { items, bucket, pick: pick.key, matched: scoped.length };
 }
 
 export default async function handler(req, res) {

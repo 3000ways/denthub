@@ -4,8 +4,9 @@
 // can do on the site is press Play. Deterministic per UTC day (rotates through
 // the top shows so the same show isn't featured every day) and cacheable at
 // the edge. Optional `?specialty=<pick key>` (see lib/specialties.js) prefers
-// shows tagged with that specialty, falling back to the global pick when the
-// specialty has too few recent episodes.
+// recent episodes TAGGED with that specialty (from any ranked show), never
+// features a show dedicated to a different specialty, and falls back to the
+// global pick (minus those shows) when nothing recent carries the tag.
 //
 // Guards: never features a Confirmed AI-voice show (lib/voice.js gate), skips
 // episodes with no audio, and prefers commute-length episodes (8–90 min) when
@@ -16,6 +17,7 @@ import { listPublishedResources } from '../../lib/resources-db';
 import { isPublicAiVoice } from '../../lib/voice';
 import { findPick, formatMinutes } from '../../lib/specialties';
 import { setCdnCache } from '../../lib/cdn-cache';
+import { loadShowShares, eligibleShows } from '../../lib/specialty-scope';
 
 const TOP_SHOWS        = 30;                 // rotation pool = the top N podcasts
 const MIN_SPECIALTY    = 3;                  // need this many specialty shows with fresh episodes, else fall back
@@ -52,14 +54,17 @@ function commuteLength(secs) {
   return secs >= MIN_SEC && secs <= MAX_SEC;
 }
 
-async function latestEpisodes(showIds, sinceIso) {
-  const { data, error } = await supabase
+async function latestEpisodes(showIds, sinceIso, tag = null) {
+  if (!showIds.length) return [];
+  let q = supabase
     .from('episodes')
     .select('id, show_resource_id, show_name, title, description, published_at, audio_url, image, guid, duration_seconds')
     .in('show_resource_id', showIds)
     .not('audio_url', 'is', null)
     .gte('published_at', sinceIso)
-    .lte('published_at', new Date().toISOString())
+    .lte('published_at', new Date().toISOString());
+  if (tag) q = q.overlaps('quiz_tags', [tag]);
+  const { data, error } = await q
     .order('published_at', { ascending: false, nullsFirst: false })
     .limit(300);
   if (error) throw new Error(`episodes: ${error.message}`);
@@ -105,10 +110,13 @@ function shape(ep, show) {
 
 async function build(pickKey) {
   const pick = findPick(pickKey);
-  const records = await listPublishedResources({
-    type: 'Podcast',
-    select: 'id, name, final_score, specialty, voice_type, voice_status, image_url, auto_image_url, host_or_author',
-  });
+  const [records, shares] = await Promise.all([
+    listPublishedResources({
+      type: 'Podcast',
+      select: 'id, name, final_score, voice_type, voice_status, image_url, auto_image_url, host_or_author',
+    }),
+    pick ? loadShowShares() : null,
+  ]);
 
   // Rank = position in the score-ordered podcast list (unscored shows excluded).
   const shows = records
@@ -120,33 +128,35 @@ async function build(pickKey) {
       score: Math.round(r.fields['Final Score']),
       rank:  i + 1,
       image: r.fields['Image URL'] || r.fields['Auto Image URL'] || null,
-      specialties: Array.isArray(r.fields.Specialty) ? r.fields.Specialty : [],
     }));
   if (!shows.length) return null;
 
   const daySeed = Math.floor(Date.now() / 86400000);
   const since = days => new Date(Date.now() - days * 86400000).toISOString();
 
-  // 1. Specialty-scoped attempt (only when the pick has a resource-level specialty).
+  // With a pick, another specialty's dedicated shows are out entirely
+  // (OrthoPreneurs never headlines for an endodontist).
+  const eligible = eligibleShows(shows, shares, pick);
+
+  // 1. Specialty-scoped attempt: the newest episode TAGGED with the pick from
+  //    any ranked show (show-level Specialty labels are too sparse/noisy —
+  //    they put a DSO-industry show in front of endodontists).
   let pool = null;
   let scoped = false;
-  if (pick && pick.specialty) {
-    const specShows = shows.filter(s => s.specialties.includes(pick.specialty)).slice(0, TOP_SHOWS);
-    if (specShows.length) {
-      const ids = specShows.map(s => s.id);
-      let rows = await latestEpisodes(ids, since(FRESH_DAYS));
-      let eps = newestPerShow(rows, ids);
-      if (eps.length < MIN_SPECIALTY) {
-        rows = await latestEpisodes(ids, since(WIDE_DAYS));
-        eps = newestPerShow(rows, ids);
-      }
-      if (eps.length >= 1) { pool = { shows: specShows, eps }; scoped = true; }
+  if (pick) {
+    const ids = eligible.map(s => s.id);
+    let rows = await latestEpisodes(ids, since(FRESH_DAYS), pick.tag);
+    let eps = newestPerShow(rows, ids);
+    if (eps.length < MIN_SPECIALTY) {
+      rows = await latestEpisodes(ids, since(WIDE_DAYS), pick.tag);
+      eps = newestPerShow(rows, ids);
     }
+    if (eps.length >= 1) { pool = { shows: eligible, eps }; scoped = true; }
   }
 
-  // 2. Global pick: the top shows with something fresh.
+  // 2. Global pick: the top (eligible) shows with something fresh.
   if (!pool) {
-    const topShows = shows.slice(0, TOP_SHOWS);
+    const topShows = eligible.slice(0, TOP_SHOWS);
     const ids = topShows.map(s => s.id);
     let rows = await latestEpisodes(ids, since(FRESH_DAYS));
     let eps = newestPerShow(rows, ids);
