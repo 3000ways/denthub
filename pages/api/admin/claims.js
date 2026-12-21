@@ -35,14 +35,26 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    const { claimId, action } = req.body || {};
+    const { claimId, action, note } = req.body || {};
     if (!claimId || !['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'claimId and a valid action are required' });
 
     const { data: claim, error: fetchErr } = await db.from('resource_claims').select('*').eq('id', claimId).single();
     if (fetchErr || !claim) return res.status(404).json({ error: 'Claim not found' });
 
     const status = action === 'approve' ? 'approved' : 'rejected';
-    const { error } = await db.from('resource_claims').update({ status, reviewed_at: new Date().toISOString() }).eq('id', claimId);
+    if (action === 'approve') {
+      // One approved owner per listing (QA F19): a second owner's content writes
+      // are refused by RLS silently, so refuse the double approval here instead.
+      const { data: other } = await db.from('resource_claims').select('id, claimant_name, contact_email, created_at')
+        .eq('resource_id', claim.resource_id).eq('status', 'approved').neq('id', claimId).limit(1);
+      if (other && other.length) {
+        const o = other[0];
+        return res.status(409).json({ error: `This listing already has an approved owner (claim #${o.id}, ${o.claimant_name || o.contact_email}, ${String(o.created_at).slice(0, 10)}). Reject that claim first if ownership should change.` });
+      }
+    }
+    const patch = { status, reviewed_at: new Date().toISOString() };
+    if (action === 'reject') patch.rejection_note = typeof note === 'string' && note.trim() ? note.trim().slice(0, 300) : null;   // shown to the owner on /my-resources (QA O14)
+    const { error } = await db.from('resource_claims').update(patch).eq('id', claimId);
     if (error) return res.status(500).json({ error: error.message });
 
     const names = await resourceNames([claim.resource_id]);

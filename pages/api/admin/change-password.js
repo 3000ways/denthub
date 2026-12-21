@@ -1,4 +1,10 @@
+import crypto from 'crypto';
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
+
+function safeEqual(a, b) {
+  const ab = Buffer.from(String(a)), bb = Buffer.from(String(b));
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
 
 const PROJECT_ID = 'prj_v5umnsV6sj1wqQKXCr5hOI2XoNfg';
 const TEAM_ID    = 'team_qncUnQooroOeHbDulYfvQWLx';
@@ -12,7 +18,7 @@ export default async function handler(req, res) {
   if (newPassword.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
 
   // Verify current password
-  if (currentPassword !== process.env.ADMIN_PASSWORD) {
+  if (!process.env.ADMIN_PASSWORD || !safeEqual(currentPassword, process.env.ADMIN_PASSWORD)) {
     return res.status(401).json({ error: 'Current password is incorrect' });
   }
 

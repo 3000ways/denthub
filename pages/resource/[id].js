@@ -16,38 +16,18 @@ import { AllEpisodes } from '../../components/AllEpisodes';
 import { supabase } from '../../lib/supabase';
 import { fetchResourceEpisodes, mapEpisodeRow, EPISODES_PAGE_SIZE } from '../../lib/resource-episodes';
 import { aiVoiceBadge } from '../../lib/voice';
+import { resourceImages } from '../../lib/image-ladder';
+import { useImageLadder } from '../../lib/use-image-ladder';
+import { fetchChannel, fetchRecentVideos, rssUrlFor } from '../../lib/youtube';
 
 const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
 const GREEN = '#0F6E56';
 const BORDER = '#e8e8e8';
+const MUTED = '#6f6f6a';   // small-label grey (same as the home page)
 
 // "Listen on" / platform pill used in the hero button cluster.
 const CHIP = { fontSize: 13, fontWeight: 500, color: '#333', background: '#fafafa', textDecoration: 'none', padding: '9px 16px', borderRadius: 20, border: `1px solid ${BORDER}`, display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' };
-
-function parseYtRss(xml, limit = 9) {
-  const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
-  const videos = [];
-  let match;
-  while ((match = entryRegex.exec(xml)) !== null && videos.length < limit) {
-    const entry = match[1];
-    const getId = tag => { const m = entry.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i')); return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : null; };
-    const getAt = (tag, attr) => { const m = entry.match(new RegExp(`<${tag}[^>]*\\s${attr}=["']([^"']*)["'][^>]*>`, 'i')); return m ? m[1] : null; };
-    const videoId = getId('yt:videoId');
-    const title = getId('title');
-    const published = getId('published');
-    const thumbnail = getAt('media:thumbnail', 'url');
-    if (!videoId) continue;
-    videos.push({
-      videoId,
-      title,
-      url: `https://www.youtube.com/watch?v=${videoId}`,
-      thumbnail: thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
-      date: published ? new Date(published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null,
-    });
-  }
-  return videos;
-}
 
 // No paths are pre-built at deploy time (zero Airtable calls then). With
 // fallback: 'blocking', the first visitor to a resource triggers a one-time
@@ -114,22 +94,17 @@ export async function getStaticProps({ params }) {
           ytData = ytAll[params.id] || null;
         }
       } catch {}
-      // Fall back to direct RSS parsing if API key not set or call failed
-      if (!ytData?.recentVideos?.length) {
-        const rssUrl = record.fields['RSS Feed URL'];
-        if (rssUrl) {
-          try {
-            const feedRes = await fetch(rssUrl, {
-              headers: { 'User-Agent': 'TheDentalCommute/1.0 (+https://thedentalcommute.com)' },
-              signal: AbortSignal.timeout(8000),
-            });
-            if (feedRes.ok) {
-              const xml = await feedRes.text();
-              const recentVideos = parseYtRss(xml, 9);
-              ytData = { ...(ytData || {}), recentVideos };
-            }
-          } catch {}
-        }
+      // Not in that map = the channel was added after the map was cached
+      // (it refreshes every 6 h). Fetch this one channel live so a new
+      // listing shows its videos and numbers at once.
+      if (!ytData) ytData = await fetchChannel(record.fields);
+      // In the map but no videos (feed hiccup): retry the feed only — no
+      // YouTube API call, so a dead channel can't burn the daily API quota.
+      else if (!ytData.recentVideos?.length) {
+        try {
+          const recentVideos = await fetchRecentVideos(record.fields['RSS Feed URL'] || rssUrlFor(ytData.ytId));
+          if (recentVideos.length) ytData = { ...ytData, recentVideos };
+        } catch {}
       }
     }
 
@@ -159,8 +134,13 @@ export async function getStaticProps({ params }) {
     }
 
     return { props: { record, related, ytData, bookData, ogImage: ogImage || null, autoImage: autoImage || null, initialEpisodes, episodeTotal }, revalidate: 300 };
-  } catch {
-    return { notFound: true, revalidate: 60 };
+  } catch (err) {
+    // QA F7: a Supabase hiccup used to become `notFound`, and ISR would replace
+    // a good cached page with a 404 that Google could see. Throwing instead
+    // makes Next keep serving the last good HTML and retry on the next request.
+    // (A genuinely missing or unpublished resource still returns notFound above.)
+    console.error(`[resource/${params.id}] getStaticProps failed:`, err?.message || err);
+    throw err;
   }
 }
 
@@ -237,20 +217,8 @@ function ScoreInfoTooltip() {
   );
 }
 
-function Logo({ url, name, imageUrl, size = 64 }) {
-  const domain = (() => { try { return new URL(url).hostname; } catch { return null; } })();
-  const favicon = domain ? `/api/airtable?logo=${domain}` : null;
-  // Start with the best image we have (owner/Image URL/auto), else the favicon.
-  const [src, setSrc] = useState(imageUrl || favicon || null);
-
-  // React to a higher-priority image arriving after mount — e.g. the owner's
-  // logo loads client-side and should replace whatever we started with. (The old
-  // version initialised state once and ignored prop changes, so the show art /
-  // owner logo never actually took over from the favicon.)
-  useEffect(() => {
-    if (imageUrl) setSrc(imageUrl);
-  }, [imageUrl]);
-
+function Logo({ name, images, size = 64 }) {
+  const { src, imgProps } = useImageLadder(images);
   if (!src) {
     return (
       <div style={{ width: size, height: size, borderRadius: 12, background: '#e8f5f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.4, fontWeight: 700, color: GREEN, fontFamily: FONT, flexShrink: 0 }}>
@@ -259,24 +227,21 @@ function Logo({ url, name, imageUrl, size = 64 }) {
     );
   }
   return (
-    <img src={src} alt={name}
-      onError={() => { if (src !== favicon && favicon) setSrc(favicon); else setSrc(null); }}
+    <img {...imgProps} alt={name}
       style={{ width: size, height: size, borderRadius: 12, objectFit: 'contain', border: `1px solid ${BORDER}`, background: '#fafafa', flexShrink: 0 }} />
   );
 }
 
-function SmallLogo({ url, name, imageUrl, size = 40 }) {
-  const [err, setErr] = useState(false);
-  const domain = (() => { try { return new URL(url).hostname; } catch { return null; } })();
-  const src = imageUrl || (domain ? `/api/airtable?logo=${domain}` : null);
-  if (!src || err) {
+function SmallLogo({ name, images, size = 40 }) {
+  const { src, imgProps } = useImageLadder(images);
+  if (!src) {
     return (
       <div style={{ width: size, height: size, borderRadius: 8, background: '#e8f5f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.4, fontWeight: 700, color: GREEN, fontFamily: FONT, flexShrink: 0 }}>
         {name?.[0] || '?'}
       </div>
     );
   }
-  return <img src={src} alt={name} onError={() => setErr(true)} style={{ width: size, height: size, borderRadius: 8, objectFit: 'contain', border: `1px solid ${BORDER}`, background: '#fafafa', flexShrink: 0 }} />;
+  return <img {...imgProps} alt={name} style={{ width: size, height: size, borderRadius: 8, objectFit: 'contain', border: `1px solid ${BORDER}`, background: '#fafafa', flexShrink: 0 }} />;
 }
 
 // Structured data for Google: describe the listing as what it IS (a podcast
@@ -308,10 +273,9 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
   const { user, profile } = useAuth();
   const [showSignIn, setShowSignIn] = useState(false); // false | true | 'claim'
   const [showOnboarding, setShowOnboarding] = useState(false);
-  // Resource icon, resolved through the ladder: owner logo (loads client-side,
-  // wins) → human "Image URL" → machine "auto box" (RSS show art / AI guess) →
-  // favicon → letter (the last two handled inside <Logo>).
-  const [logoSrc, setLogoSrc] = useState(f['Image URL'] || autoImage || null);
+  // Owner logo loads client-side and goes on top of the icon ladder (the rest of
+  // the ladder comes from resourceImages, walked inside <Logo>).
+  const [ownerLogo, setOwnerLogo] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 640);
@@ -323,6 +287,19 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
   const isPodcast = f.Type === 'Podcast';
   const isYouTube = f.Type === 'YouTube';
   const isBook    = f.Type === 'Book';
+  // Books link wherever the record points (publisher, Amazon, author's site);
+  // the button must say where, not assume Amazon (QA F10).
+  function storeLabel(url) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, '');
+      if (/(^|\.)amazon\./.test(host)) return 'View on Amazon';
+      if (/(^|\.)(barnesandnoble|bn)\.com$/.test(host)) return 'View at Barnes & Noble';
+      if (/(^|\.)quintessence/.test(host)) return 'View at Quintessence';
+      if (/(^|\.)wiley\.com$/.test(host)) return 'View at Wiley';
+      if (/(^|\.)elsevier/.test(host)) return 'View at Elsevier';
+      return `View at ${host}`;
+    } catch { return 'Where to buy'; }
+  }
   const [isClaimed, setIsClaimed] = useState(false);
   const [ownerContent, setOwnerContent] = useState(null);
   const [featuredEpisodes, setFeaturedEpisodes] = useState([]);
@@ -335,7 +312,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
     // mounted component across same-route navigations). Without this, the logo,
     // "From the creator" bio/vision, and featured episodes of resource A would
     // persist onto resource B until (or unless) B's own fetch overwrote them.
-    setLogoSrc(f['Image URL'] || autoImage || null);
+    setOwnerLogo(null);
     setOwnerContent(null);
     setFeaturedEpisodes([]);
     setIsClaimed(false);
@@ -347,7 +324,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
         if (!data) return;
         setOwnerContent(data);
         // Owner logo is top of the icon ladder — it wins over Image URL / auto.
-        if (data.logo_url) setLogoSrc(data.logo_url);
+        if (data.logo_url) setOwnerLogo(data.logo_url);
         if (data.featured_episode_ids?.length) {
           // Fetch the featured episodes with the full card shape and preserve the
           // owner's chosen order. They're rendered — badged — at the top of the
@@ -407,7 +384,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
           {/* Hero */}
           <div style={{ background: 'rgba(255,255,255,0.55)', borderRadius: 14, padding: '32px', border: `1px solid ${BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)', marginBottom: 24 }}>
             <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
-              <Logo url={f.URL} name={f.Name} imageUrl={logoSrc} size={80} />
+              <Logo name={f.Name} images={resourceImages({ ...f, 'Auto Image URL': autoImage }, { before: [ownerLogo], after: [bookData?.cover] })} size={80} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: GREEN, background: '#e8f5f0', padding: '3px 10px', borderRadius: 20, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{f.Type}</span>
@@ -442,7 +419,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                 {f.URL && (
                   <a href={f.URL} target="_blank" rel="noopener noreferrer"
                     style={{ fontSize: 13.5, fontWeight: 600, color: '#fff', background: GREEN, textDecoration: 'none', padding: '11px 22px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    {isYouTube ? 'Subscribe on YouTube →' : isBook ? 'View on Amazon →' : `Visit ${f.Name} →`}
+                    {isYouTube ? 'Subscribe on YouTube →' : isBook ? `${storeLabel(f.URL)} →` : `Visit ${f.Name} →`}
                   </a>
                 )}
                 {isPodcast && (
@@ -468,6 +445,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                 <PinButton resourceId={record.id} onSignInRequired={() => setShowSignIn(true)} />
                 <ShareButton resourceId={record.id} name={f.Name} type={f.Type} variant="labeled" />
                 <span style={{ flex: 1, minWidth: 12 }} />
+                <a href="#claim" style={{ fontSize: 12, color: MUTED, textDecoration: 'none', whiteSpace: 'nowrap' }} title="Claim this listing to edit it and add your bio">{isPodcast ? 'Is this your show?' : 'Is this yours?'}</a>
                 <ReportButton resourceId={record.id} name={f.Name} />
               </div>
             </div>
@@ -518,7 +496,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                         onMouseEnter={e => { e.currentTarget.style.borderColor = GREEN; e.currentTarget.style.boxShadow = '0 2px 8px rgba(15,110,86,0.1)'; }}
                         onMouseLeave={e => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.boxShadow = 'none'; }}>
                         <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
-                          <img src={v.thumbnail} alt={v.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                          <img loading="lazy" src={v.thumbnail} alt={v.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <span style={{ color: '#fff', fontSize: 14, marginLeft: 3 }}>▶</span>
@@ -542,7 +520,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
             <div style={{ background: 'rgba(255,255,255,0.55)', borderRadius: 14, padding: isMobile ? '18px 14px' : '28px 32px', border: `1px solid ${BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)', marginBottom: 24 }}>
               <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
                 {bookData.cover && (
-                  <img src={bookData.cover} alt={f.Name}
+                  <img loading="lazy" src={bookData.cover} alt={f.Name}
                     style={{ width: 110, borderRadius: 6, boxShadow: '0 4px 16px rgba(0,0,0,0.15)', flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1 }}>
@@ -623,7 +601,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
                     <Link key={r.id} href={`/resource/${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: i < related.length - 1 ? `1px solid ${BORDER}` : 'none', textDecoration: 'none', color: 'inherit' }}
                       onMouseEnter={e => e.currentTarget.style.background = '#fafaf8'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                      <SmallLogo url={rf.URL} name={rf.Name} imageUrl={rf['Image URL'] || rf['Auto Image URL']} size={40} />
+                      <SmallLogo name={rf.Name} images={resourceImages(rf)} size={40} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 500, color: '#111', marginBottom: 2 }}>{rf.Name}</div>
                         {rf['Host or Author'] && <div style={{ fontSize: 12, color: '#aaa' }}>{rf['Host or Author']}</div>}
@@ -639,7 +617,7 @@ export default function ResourcePage({ record, related, ytData, bookData, ogImag
           )}
 
           {/* Claim this page */}
-          <div style={{ marginTop: 40, textAlign: 'center' }}>
+          <div id="claim" style={{ marginTop: 40, textAlign: 'center', scrollMarginTop: 90 }}>
             <div style={{ fontSize: 12, color: '#aaa', marginBottom: 10 }}>
               Are you the creator of {f.Name}? Claim this page to correct the info, add your links, and feature your favorite episodes.
             </div>

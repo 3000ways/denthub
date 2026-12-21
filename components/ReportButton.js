@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useDialog } from '../lib/use-dialog';
 
 const FONT = "'Inter', sans-serif";
 const GREEN = '#0F6E56';
@@ -11,6 +12,7 @@ const TURNSTILE_SITEKEY = '0x4AAAAAADknPTUZKfiTfeQc';
 const REASONS = [
   { value: 'broken',        label: 'Broken link or feed' },
   { value: 'ai_voice',      label: 'Sounds AI-generated' },
+  { value: 'inaccurate',    label: 'A summary, number or attribution is wrong' },
   { value: 'inappropriate', label: 'Inappropriate' },
   { value: 'irrelevant',    label: 'Not relevant to dentistry' },
   { value: 'offensive',     label: 'Offensive' },
@@ -41,11 +43,15 @@ function loadTurnstile() {
 // irrelevant, offensive, or other. Anonymous is fine: the write goes through
 // /api/report, which verifies a Turnstile token and throttles by IP. Pass either
 // resourceId (a whole podcast/channel/book) or episodeId (one episode).
-export function ReportButton({ resourceId, episodeId, name }) {
+// Optional: `label` replaces the trigger text ("Spot a mistake?"), `defaultReason`
+// preselects a reason, `notePrefix` starts the note ("Paper 3: … — ") so a
+// correction request arrives with the paper named.
+export function ReportButton({ resourceId, episodeId, name, label = '⚑ Report', defaultReason = '', notePrefix = '' }) {
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
-  const [note, setNote] = useState('');
-  const [state, setState] = useState('idle'); // idle | submitting | done | error
+  const [reason, setReason] = useState(defaultReason);
+  const [note, setNote] = useState(notePrefix);
+  const [state, setState] = useState('idle');
+  const [duplicate, setDuplicate] = useState(false);   // same visitor already reported this today (QA V27) // idle | submitting | done | error
   const [errorMsg, setErrorMsg] = useState('');
   const widgetRef = useRef(null);
   const widgetIdRef = useRef(null);
@@ -72,6 +78,7 @@ export function ReportButton({ resourceId, episodeId, name }) {
     };
   }, [open]);
 
+  const dialog = useDialog(open, () => close(), { label: 'Report this page' });
   function close() {
     setOpen(false); setReason(''); setNote(''); setState('idle'); setErrorMsg('');
   }
@@ -99,6 +106,7 @@ export function ReportButton({ resourceId, episodeId, name }) {
         tokenRef.current = '';
         return;
       }
+      setDuplicate(!!data.duplicate);
       setState('done');
     } catch {
       setErrorMsg('Could not send your report. Please try again.');
@@ -115,21 +123,21 @@ export function ReportButton({ resourceId, episodeId, name }) {
           cursor: 'pointer', fontFamily: FONT, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 6px' }}
         onMouseEnter={e => e.currentTarget.style.color = '#8a8478'}
         onMouseLeave={e => e.currentTarget.style.color = '#b0a99a'}>
-        ⚑ Report
+        {label}
       </button>
 
       {open && (
         <div onMouseDown={close}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 10000,
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onMouseDown={e => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 380, background: '#fff', borderRadius: 12, padding: 22,
+          <div {...dialog.props} onMouseDown={e => e.stopPropagation()}
+            style={{ outline: 'none', width: '100%', maxWidth: 380, background: '#fff', borderRadius: 12, padding: 22,
               fontFamily: FONT, boxShadow: '0 12px 40px rgba(0,0,0,0.2)' }}>
 
             {state === 'done' ? (
               <div style={{ textAlign: 'center', padding: '10px 0' }}>
                 <div style={{ fontSize: 34, marginBottom: 8 }}>✓</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#111', marginBottom: 6 }}>Thanks — we'll take a look</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#111', marginBottom: 6 }}>{duplicate ? 'Already received — thank you' : 'Thanks — we\'ll take a look'}</div>
                 <div style={{ fontSize: 13, color: '#888', lineHeight: 1.5, marginBottom: 18 }}>
                   Your report was sent to our team. We review every flag.
                 </div>

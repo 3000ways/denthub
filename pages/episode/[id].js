@@ -10,6 +10,7 @@ import { ReportButton } from '../../components/ReportButton';
 import { SignInModal } from '../../components/AuthModal';
 import { usePlayer } from '../../lib/player-context';
 import { supabase } from '../../lib/supabase';
+import { thumb } from '../../lib/image-ladder';
 
 const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -53,21 +54,55 @@ export async function getStaticPaths() {
   return { paths: [], fallback: 'blocking' };
 }
 
+// Some shows carry the same episode twice in the archive (a feed migration that
+// re-issued every GUID, a rerun, a stray second enclosure). Each copy got its own
+// /episode/<id> page with a self-pointing canonical, so Google saw two identical
+// pages disagreeing about which one counts and reported "Duplicate, Google chose
+// different canonical than user". Resolve it ourselves: among the copies of one
+// episode within a show (same audio file, or same title), the lowest id is the
+// canonical one and every other copy declares it. Reads only; nothing is merged
+// or deleted, so bookmarks/pins on either copy keep working.
+async function canonicalTwinId(ep) {
+  try {
+    const base = () => supabase
+      .from('episodes')
+      .select('id')
+      .eq('show_resource_id', ep.show_resource_id)
+      .not('audio_url', 'is', null)
+      .lt('id', ep.id)
+      .order('id', { ascending: true })
+      .limit(1);
+    const [byAudio, byTitle] = await Promise.all([
+      ep.audio_url ? base().eq('audio_url', ep.audio_url).maybeSingle() : { data: null },
+      ep.title ? base().eq('title', ep.title).maybeSingle() : { data: null },
+    ]);
+    const ids = [byAudio?.data?.id, byTitle?.data?.id].filter(n => Number.isInteger(n));
+    return ids.length ? Math.min(...ids) : ep.id;
+  } catch {
+    return ep.id;
+  }
+}
+
 export async function getStaticProps({ params }) {
   try {
-    const { data: ep } = await supabase
+    const { data: ep, error: epErr } = await supabase
       .from('episodes')
-      .select('id, show_resource_id, show_name, title, description, published_at, link, audio_url, image, duration_seconds')
+      .select('id, show_resource_id, show_name, title, description, published_at, link, audio_url, image, duration_seconds, guid')
       .eq('id', params.id)
-      .single();
+      .maybeSingle();
+    // supabase-js reports failures in `error` rather than throwing: a database
+    // outage must not read as "no such episode" (QA F7).
+    if (epErr) throw new Error(`episode ${params.id}: ${epErr.message}`);
 
     if (!ep || !ep.audio_url) return { notFound: true, revalidate: 60 };
+    // Journal Briefings episodes have their own richer page (papers, chapters, subscribe).
+    if (String(ep.guid || '').startsWith('tdc:briefing:')) return { redirect: { destination: `/briefing/${ep.guid.split(':')[2]}`, permanent: false }, revalidate: 3600 };
 
     // A few more episodes from the same show, for internal links + discovery —
     // and confirm the show itself is live. The public client only sees
     // Published resources, so an archived/missing show reads as null: its
     // episodes 404 rather than leaving a page whose "back to show" link is dead.
-    const [{ data: show }, { data: more }] = await Promise.all([
+    const [{ data: show, error: showErr }, { data: more }, canonicalId] = await Promise.all([
       supabase.from('resources').select('id').eq('id', ep.show_resource_id).maybeSingle(),
       supabase
         .from('episodes')
@@ -76,18 +111,23 @@ export async function getStaticProps({ params }) {
         .neq('id', ep.id)
         .order('published_at', { ascending: false, nullsFirst: false })
         .limit(6),
+      canonicalTwinId(ep),
     ]);
+    if (showErr) throw new Error(`show ${ep.show_resource_id}: ${showErr.message}`);
     if (!show) return { notFound: true, revalidate: 3600 };
 
     return {
       props: {
         ep: { ...ep, descriptionText: stripHtml(ep.description) },
         more: more || [],
+        canonicalId,
       },
       revalidate: 3600,
     };
-  } catch {
-    return { notFound: true, revalidate: 60 };
+  } catch (err) {
+    // QA F7: keep the last good page on transient errors (see pages/resource/[id].js).
+    console.error(`[episode/${params.id}] getStaticProps failed:`, err?.message || err);
+    throw err;
   }
 }
 
@@ -107,6 +147,7 @@ function PlayButton({ ep }) {
       audio_url: ep.audio_url,
       image: ep.image,
       duration_seconds: ep.duration_seconds,
+      guid: ep.guid,
     });
   }
 
@@ -120,7 +161,7 @@ function PlayButton({ ep }) {
   );
 }
 
-export default function EpisodePage({ ep, more }) {
+export default function EpisodePage({ ep, more, canonicalId }) {
   const date = fmtDate(ep.published_at);
   const dur = fmtDur(ep.duration_seconds);
   const [showSignIn, setShowSignIn] = useState(false);
@@ -139,6 +180,8 @@ export default function EpisodePage({ ep, more }) {
     : `Listen to ${ep.title}${ep.show_name ? ` from ${ep.show_name}` : ''} on The Dental Commute.`;
   const ogImage = ep.image || 'https://thedentalcommute.com/og-image.jpg';
   const url = `https://thedentalcommute.com/episode/${ep.id}`;
+  // A duplicate copy points its canonical at the original (see canonicalTwinId).
+  const canonicalUrl = `https://thedentalcommute.com/episode/${canonicalId || ep.id}`;
 
   return (
     <>
@@ -147,14 +190,14 @@ export default function EpisodePage({ ep, more }) {
         <meta name="description" content={description} />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
-        <meta property="og:url" content={url} />
+        <meta property="og:url" content={canonicalUrl} />
         <meta property="og:image" content={ogImage} />
         <meta property="og:type" content="article" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={title} />
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={ogImage} />
-        <link rel="canonical" href={url} />
+        <link rel="canonical" href={canonicalUrl} />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         {/* RSS text is untrusted: escape "<" so a title can't close the script tag. */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -162,7 +205,7 @@ export default function EpisodePage({ ep, more }) {
           '@type': 'PodcastEpisode',
           name: ep.title,
           description,
-          url,
+          url: canonicalUrl,
           ...(ep.image ? { image: ep.image } : {}),
           ...(ep.published_at ? { datePublished: new Date(ep.published_at).toISOString() } : {}),
           ...(ep.duration_seconds ? { timeRequired: `PT${Math.round(ep.duration_seconds / 60)}M` } : {}),
@@ -186,7 +229,7 @@ export default function EpisodePage({ ep, more }) {
           <div style={{ background: 'rgba(255,255,255,0.6)', borderRadius: 14, padding: 32, border: `1px solid ${BORDER}`, boxShadow: '0 1px 6px rgba(0,0,0,0.04)', marginBottom: 24 }}>
             <div style={{ display: 'flex', gap: 22, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               {ep.image && (
-                <img src={ep.image} alt={ep.show_name || ''}
+                <img src={thumb(ep.image, 384)} alt={ep.show_name || ''}
                   style={{ width: 132, height: 132, borderRadius: 10, objectFit: 'cover', flexShrink: 0, boxShadow: '0 4px 16px rgba(0,0,0,0.14)' }} />
               )}
               <div style={{ flex: 1, minWidth: 240 }}>
@@ -218,7 +261,7 @@ export default function EpisodePage({ ep, more }) {
             </div>
 
             {ep.descriptionText && (
-              <p style={{ fontSize: 14, color: '#444', lineHeight: 1.75, margin: '26px 0 0', whiteSpace: 'pre-line' }}>
+              <p style={{ fontSize: 14, color: '#444', lineHeight: 1.75, margin: '26px 0 0', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
                 {ep.descriptionText}
               </p>
             )}
@@ -242,7 +285,7 @@ export default function EpisodePage({ ep, more }) {
                     onMouseEnter={e => e.currentTarget.style.background = '#fafaf8'}
                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                     {m.image
-                      ? <img src={m.image} alt="" style={{ width: 44, height: 44, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
+                      ? <img src={thumb(m.image, 128)} alt="" style={{ width: 44, height: 44, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
                       : <div style={{ width: 44, height: 44, borderRadius: 6, background: '#f0ede8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#ccc', flexShrink: 0 }}>🎙</div>}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 500, color: '#111', lineHeight: 1.35, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{m.title}</div>

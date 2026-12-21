@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { friendlyWriteError } from '../../lib/supabase-errors';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import SiteNav from '../../components/SiteNav';
 import { useAuth } from '../../lib/auth-context';
 import { supabase } from '../../lib/supabase';
+import { authHeaders } from '../../lib/auth-headers';
 
 const FONT = "'Inter', sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -54,6 +56,9 @@ export default function CreatorEditor() {
   const [proposalSaved, setProposalSaved] = useState(false);
 
   const [ownerContent, setOwnerContent] = useState({ bio: '', vision: '', logo_url: '', featured_episode_ids: [] });
+  const [contentError, setContentError] = useState('');
+  const [proposalError, setProposalError] = useState('');
+  const [logoBroken, setLogoBroken] = useState(false);
   const [episodes, setEpisodes] = useState([]);
   const [savingContent, setSavingContent] = useState(false);
   const [contentSaved, setContentSaved] = useState(false);
@@ -74,7 +79,7 @@ export default function CreatorEditor() {
   // Load resource data + any pending edit proposal + owner content + episodes.
   useEffect(() => {
     if (claimStatus !== 'approved' || !id) return;
-    fetch(`/api/creator/resource?id=${id}`).then(r => r.json()).then(d => {
+    authHeaders().then(h => fetch(`/api/creator/resource?id=${id}`, { headers: h })).then(r => r.json()).then(d => {
       if (d.error) return;
       setResource(d);
       setFields({
@@ -116,7 +121,9 @@ export default function CreatorEditor() {
     const { data, error } = await supabase.from('resource_edit_proposals')
       .insert({ user_id: user.id, resource_id: id, changes }).select().single();
     setSavingProposal(false);
-    if (!error) {
+    if (error) { setProposalError(friendlyWriteError(error, 'submit your changes')); return; }   // QA F19
+    setProposalError('');
+    {
       setPendingProposal(data); setProposalSaved(true); setTimeout(() => setProposalSaved(false), 3000);
       // Email Andrei (fire-and-forget; the endpoint sends at most once per proposal).
       fetch('/api/notify-owner', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -129,7 +136,9 @@ export default function CreatorEditor() {
     const { error } = await supabase.from('resource_owner_content')
       .upsert({ resource_id: id, user_id: user.id, ...ownerContent, updated_at: new Date().toISOString() }, { onConflict: 'resource_id' });
     setSavingContent(false);
-    if (!error) { setContentSaved(true); setTimeout(() => setContentSaved(false), 3000); }
+    if (error) { setContentError(friendlyWriteError(error, 'save your creator section')); return; }   // QA F19
+    setContentError('');
+    setContentSaved(true); setTimeout(() => setContentSaved(false), 3000);
   }
 
   function toggleEpisode(epId) {
@@ -212,7 +221,7 @@ export default function CreatorEditor() {
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 5 }}>Logo / cover image</label>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16 }}>
               {ownerContent.logo_url
-                ? <img src={ownerContent.logo_url} alt="" style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', border: `1px solid ${BORDER}`, flexShrink: 0, background: '#fafafa' }} />
+                ? <img src={ownerContent.logo_url} alt="" onLoad={() => setLogoBroken(false)} onError={() => setLogoBroken(true)} style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', border: `1px solid ${logoBroken ? '#e0b060' : BORDER}`, flexShrink: 0, background: '#fafafa' }} />
                 : <div style={{ width: 48, height: 48, borderRadius: 8, background: '#f0ede8', flexShrink: 0 }} />}
               <input value={ownerContent.logo_url} onChange={e => setOwnerContent(p => ({ ...p, logo_url: e.target.value.trim() }))}
                 placeholder="https://…/your-logo.jpg" style={inp({ flex: 1 })} />
@@ -252,6 +261,8 @@ export default function CreatorEditor() {
             <button onClick={saveOwnerContent} disabled={savingContent} style={{ padding: '10px 20px', background: GREEN, color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: 13, cursor: savingContent ? 'default' : 'pointer', fontFamily: FONT, opacity: savingContent ? 0.7 : 1 }}>
               {savingContent ? 'Saving…' : contentSaved ? '✓ Saved' : 'Save'}
             </button>
+            {contentError && <div role="alert" style={{ fontSize: 12, color: '#8a3a3a', background: '#fff5f5', border: '1px solid #f0c0c0', borderRadius: 6, padding: '8px 10px', marginTop: 10 }}>{contentError}</div>}
+            {logoBroken && ownerContent.logo_url && <div role="alert" style={{ fontSize: 12, color: '#7a4d00', background: '#fff8e8', border: '1px solid #e0b060', borderRadius: 6, padding: '8px 10px', marginTop: 10 }}>This logo image can't be loaded from that address, so visitors will keep seeing the current icon. Check the link (it should end in .png, .jpg or .svg and open directly in a browser).</div>}
           </div>
 
           {/* ── Factual corrections (review queue) ── */}
@@ -279,6 +290,7 @@ export default function CreatorEditor() {
             <button onClick={submitProposal} disabled={savingProposal} style={{ padding: '10px 20px', background: '#fff', color: GREEN, border: `1px solid ${GREEN}`, borderRadius: 6, fontWeight: 600, fontSize: 13, cursor: savingProposal ? 'default' : 'pointer', fontFamily: FONT, opacity: savingProposal ? 0.7 : 1 }}>
               {savingProposal ? 'Submitting…' : proposalSaved ? '✓ Submitted for review' : 'Submit for review'}
             </button>
+            {proposalError && <div role="alert" style={{ fontSize: 12, color: '#8a3a3a', background: '#fff5f5', border: '1px solid #f0c0c0', borderRadius: 6, padding: '8px 10px', marginTop: 10 }}>{proposalError}</div>}
           </div>
         </div>
       </div>

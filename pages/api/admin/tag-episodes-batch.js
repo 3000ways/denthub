@@ -23,7 +23,11 @@ export default async function handler(req, res) {
   if (!isAdminAuthenticated(req)) return res.status(401).json({ error: 'Unauthorized' });
   try {
     if (req.method !== 'POST') { res.setHeader('Allow', ['POST']); return res.status(405).json({ error: 'Method not allowed' }); }
-    const claimSize = Math.min(parseInt(req.query.claimSize, 10) || 300, 500);
+    // Capped at 120 = 6 AI calls = 3 rounds through the tagger's 2-lane pool,
+    // which fits Vercel's 60 s cap. Tags are written only after every call of
+    // a batch returns, so an over-sized batch that gets killed saves nothing.
+    // (The admin button still asks for 300; the cap wins.)
+    const claimSize = Math.min(parseInt(req.query.claimSize, 10) || 120, 120);
     const result = await tagUntaggedEpisodes({ claimSize, trigger: 'backfill' });
     // End of a backfill: rebuild the per-show specialty summary once.
     if (result.status === 'ok' && result.remaining === 0) {

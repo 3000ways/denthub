@@ -9,8 +9,8 @@
       "schedule": "0 7 * * *"
     },
     {
-      "path": "/api/cron/journals-harvest",
-      "schedule": "10 8 * * *"
+      "path": "/api/cron/tag-episodes",
+      "schedule": "30 6 * * *"
     }
   ]
 }

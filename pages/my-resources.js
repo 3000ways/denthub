@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { SignedOutPage } from '../components/SignInPrompt';
 import Head from 'next/head';
-import { useRouter } from 'next/router';
 import SiteNav from '../components/SiteNav';
 import { useAuth } from '../lib/auth-context';
 import { supabase } from '../lib/supabase';
+import { authHeaders } from '../lib/auth-headers';
+import { CONTACT_EMAIL } from '../lib/contact';
 
 const FONT_BODY = "'Inter', system-ui, -apple-system, sans-serif";
 const FONT_DISPLAY = "'Playfair Display', Georgia, serif";
@@ -15,20 +17,15 @@ const BORDER = '#e8e8e8';
 // (approved only) plus the status of any claim still pending review, and
 // links to the editor for each.
 export default function MyResources() {
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [claims, setClaims] = useState([]);
   const [resources, setResources] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!authLoading && !user) router.replace('/');
-  }, [authLoading, user]);
-
-  useEffect(() => {
     if (!user) return;
     supabase.from('resource_claims')
-      .select('id, resource_id, status, created_at')
+      .select('id, resource_id, status, created_at, rejection_note')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .then(async ({ data }) => {
@@ -36,7 +33,8 @@ export default function MyResources() {
         setClaims(rows);
         const ids = [...new Set(rows.map(c => c.resource_id))];
         if (ids.length) {
-          const details = await Promise.all(ids.map(id => fetch(`/api/creator/resource?id=${id}`).then(r => r.ok ? r.json() : null)));
+          const h = await authHeaders();
+          const details = await Promise.all(ids.map(id => fetch(`/api/creator/resource?id=${id}`, { headers: h }).then(r => r.ok ? r.json() : null)));
           const map = {};
           details.forEach(d => { if (d) map[d.id] = d; });
           setResources(map);
@@ -45,7 +43,8 @@ export default function MyResources() {
       });
   }, [user]);
 
-  if (authLoading || !user) return null;
+  if (authLoading) return null;
+  if (!user) return <SignedOutPage pageTitle="My Resources" icon="🎙" title="Sign in to manage your listings" body="Podcast and resource owners sign in to claim and edit their listing." />;
 
   const approved = claims.filter(c => c.status === 'approved');
   const pending = claims.filter(c => c.status === 'pending');
@@ -122,7 +121,11 @@ export default function MyResources() {
               <div style={{ display: 'grid', gap: 10 }}>
                 {rejected.map(c => (
                   <div key={c.id} style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, padding: '14px 18px', fontSize: 14, color: '#991b1b' }}>
-                    {resources[c.resource_id]?.Name || c.resource_id} — we followed up by email; re-submit from the resource page once resolved.
+                    <div><strong>{resources[c.resource_id]?.Name || c.resource_id}</strong> — we couldn't approve this claim yet.</div>
+                    {c.rejection_note && <div style={{ marginTop: 6, fontSize: 13 }}>Reason: {c.rejection_note}</div>}
+                    <div style={{ marginTop: 6, fontSize: 13 }}>
+                      Reply to <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: '#991b1b' }}>{CONTACT_EMAIL}</a> with proof you run it, or re-submit from the resource page once resolved.
+                    </div>
                   </div>
                 ))}
               </div>

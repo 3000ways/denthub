@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEscapeKey } from '../lib/use-escape-key';
+import { useDialog } from '../lib/use-dialog';
 import { useAuth } from '../lib/auth-context';
 import { listPublishedResources } from '../lib/resources-db';
 import { useBookmarks } from '../lib/bookmarks-context';
@@ -25,12 +26,17 @@ import { CEHoursBadge } from '../components/CEHoursBadge';
 import { DEFAULT_LAYOUT, resolveLayout, blockHeading } from '../lib/home-layout';
 import { recommendEpisodes } from '../lib/onboarding';
 import { FeaturedEpisodeCard, useFeaturedPlayback } from '../components/FeaturedEpisodeCard';
+import { buildFeatured } from '../lib/featured-episode';
+import { useHasClaims } from '../lib/use-has-claims';
 import { SpecialtyPicker } from '../components/SpecialtyPicker';
 import { TopIndex } from '../components/TopIndex';
 import { useSpecialtyPick } from '../lib/use-specialty-pick';
 import { findPick } from '../lib/specialties';
 import { CommuteFilter } from '../components/CommuteFilter';
+import { JournalBriefingsRow } from '../components/JournalBriefingsRow';
 import { track } from '../lib/analytics';
+import { resourceImages, isFaviconSrc, thumb, thumbAll } from '../lib/image-ladder';
+import { useImageLadder } from '../lib/use-image-ladder';
 
 const CATEGORIES = [
   { label:'Podcasts',    types:['Podcast'] },
@@ -86,7 +92,6 @@ const DEMO_RESOURCES = [
   { id:'d6', fields:{ Name:'Dentrix Ascend', Type:'Software', URL:'https://dentrixascend.com', Description:'Cloud-based practice management software built for modern multi-location dental groups. Real-time dashboards and integrated billing.', 'Host or Author':'Henry Schein', 'Final Score':86, 'Expert Score':84, 'Community Score':85, 'Popularity Score':90, 'Recency Score':88, 'Clinical Depth Score':82, createdAt:'2025-05-30' }},
 ];
 
-function getDomain(url) { try { return new URL(url).hostname.replace('www.',''); } catch { return null; } }
 
 // Badge shown on non-dental resources recommended by the dental community
 function CommunityPickBadge() {
@@ -114,11 +119,10 @@ function Highlight({ text, terms }) {
   );
 }
 
-function Logo({ url, name, size, imageUrl }) {
-  const [err, setErr] = useState(false);
+function Logo({ name, size, images }) {
+  const { src, imgProps } = useImageLadder(thumbAll(images, 128));
   const sz = size || 32;
   const initial = (name || '?')[0].toUpperCase();
-  const domain = url ? getDomain(url) : null;
   const radius = sz <= 32 ? 6 : 8;
 
   const fallback = (
@@ -127,12 +131,11 @@ function Logo({ url, name, size, imageUrl }) {
     </div>
   );
 
-  if (err) return fallback;
-  if (imageUrl) {
-    return <img src={imageUrl} alt={name} onError={() => setErr(true)} style={{ width:sz*0.72, height:sz, borderRadius:4, objectFit:'cover', flexShrink:0, boxShadow:'0 2px 8px rgba(0,0,0,0.12)' }} />;
+  if (!src) return fallback;
+  if (!isFaviconSrc(src)) {
+    return <img loading="lazy" {...imgProps} alt={name} style={{ width:sz*0.72, height:sz, borderRadius:4, objectFit:'cover', flexShrink:0, boxShadow:'0 2px 8px rgba(0,0,0,0.12)' }} />;
   }
-  if (!domain) return fallback;
-  return <img src={`/api/airtable?logo=${domain}`} alt={name} onError={() => setErr(true)} style={{ width:sz, height:sz, borderRadius:radius, border:`0.5px solid ${BORDER}`, objectFit:'contain', background:'#fafafa', flexShrink:0 }} />;
+  return <img loading="lazy" {...imgProps} alt={name} style={{ width:sz, height:sz, borderRadius:radius, border:`0.5px solid ${BORDER}`, objectFit:'contain', background:'#fafafa', flexShrink:0 }} />;
 }
 
 function VoteButtons({ resourceId }) {
@@ -236,7 +239,7 @@ function TrendingCard({ r, rank }) {
       onMouseLeave={e => { e.currentTarget.style.boxShadow='none'; e.currentTarget.style.transform='translateY(0)'; }}
     >
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:12 }}>
-        <Logo url={f.URL} name={f.Name} size={36} imageUrl={f['Image URL']} />
+        <Logo name={f.Name} size={36} images={resourceImages(f)} />
         <span style={{ fontSize:10, color:'#ccc', fontWeight:500 }}>#{rank}</span>
       </div>
       <div style={{ fontSize:10, letterSpacing:'0.08em', textTransform:'uppercase', color:GREEN, fontWeight:600, marginBottom:5 }}>{f.Type}</div>
@@ -264,7 +267,7 @@ function EditorsPickRow({ r, onOpen, onSignInRequired }) {
       onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
       onMouseLeave={e => e.currentTarget.style.background='transparent'}
     >
-      <Logo url={f.URL} name={f.Name} size={36} imageUrl={f['Image URL']} />
+      <Logo name={f.Name} size={36} images={resourceImages(f)} />
       <div style={{ flex:1, minWidth:0 }}>
         <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:2 }}>
           <span style={{ fontSize:10, letterSpacing:'0.08em', textTransform:'uppercase', color:GREEN, fontWeight:600 }}>{f.Type}</span>
@@ -322,7 +325,7 @@ function EssentialsSection({ items, isMobile, onOpen, onSignInRequired, heading 
               <div style={{ fontSize:13, fontWeight:600, color:'#ddd', fontFamily:FONT_DISPLAY, width:24, flexShrink:0, textAlign:'right' }}>
                 {String(i + 1).padStart(2, '0')}
               </div>
-              <Logo url={f.URL} name={f.Name} size={40} imageUrl={f['Image URL']} />
+              <Logo name={f.Name} size={40} images={resourceImages(f)} />
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontSize:15, fontWeight:600, color:'#111', marginBottom:3, fontFamily:FONT_DISPLAY, letterSpacing:-0.2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{f.Name}</div>
                 <div style={{ fontSize:11, color:MUTED, display:'flex', alignItems:'center', gap:6 }}>
@@ -366,6 +369,7 @@ function RecommendedForYou({ episodes, profile, isMobile, heading }) {
     description: ep.description,
     date: ep.published_at ? new Date(ep.published_at).toLocaleDateString('en-US', { month:'short', day:'numeric' }) : null,
     resourceId: ep.show_resource_id,
+    episodeId: ep.id,
     guid: ep.guid,
   }));
 
@@ -431,7 +435,7 @@ function ExpandedEpisodeRow({ ep, showName, showResourceId, showArt, isFirst }) 
       onMouseEnter={e => { e.currentTarget.style.borderColor = GREEN; }}
       onMouseLeave={e => { if (!isActive) e.currentTarget.style.borderColor = BORDER; }}>
       {ep.image && (
-        <img src={ep.image} alt={ep.title} style={{ width:42, height:42, borderRadius:5, objectFit:'cover', flexShrink:0 }} />
+        <img loading="lazy" src={thumb(ep.image, 128)} alt={ep.title} style={{ width:42, height:42, borderRadius:5, objectFit:'cover', flexShrink:0 }} />
       )}
       <div style={{ flex:1, minWidth:0 }}>
         <div style={{ fontSize:12, fontWeight:600, color: isActive ? GREEN : '#111', lineHeight:1.3 }}>{ep.title}</div>
@@ -476,7 +480,7 @@ function EpisodeCard({ ep }) {
         style={{ width:64, height:64, borderRadius:6, overflow:'hidden', background:'#f0ede8', flexShrink:0,
           cursor:'pointer', position:'relative' }}>
         {ep.image && !imgErr ? (
-          <img src={ep.image} alt={ep.title} onError={() => setImgErr(true)}
+          <img loading="lazy" src={thumb(ep.image, 384)} alt={ep.title} onError={() => setImgErr(true)}
             style={{ width:'100%', height:'100%', objectFit:'cover' }} />
         ) : (
           <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, color:'#ccc' }}>🎙</div>
@@ -532,12 +536,16 @@ function EpisodeCard({ ep }) {
             style={{ fontSize:11, color:GREEN, fontWeight:500, background:'none', border:'none', cursor:'pointer', padding:0 }}>
             {isActive && isPlaying ? 'Pause' : isActive ? 'Resume' : 'Play ▶'}
           </button>
-          {ep.url && (
+          {ep.url ? (
             <a href={ep.url} target="_blank" rel="noopener noreferrer"
               style={{ fontSize:11, color:MUTED, textDecoration:'none' }}>
               Open →
             </a>
-          )}
+          ) : ep.id ? (
+            <Link href={`/episode/${ep.id}`} style={{ fontSize:11, color:MUTED, textDecoration:'none' }}>
+              Open →
+            </Link>
+          ) : null}
         </div>
       </div>
     </div>
@@ -596,16 +604,25 @@ export async function getStaticProps() {
       const { 'Score Rationale': _omit, ...fields } = r.fields || {};
       return { ...r, fields };
     });
-    return { props: { initialResources }, revalidate: 300 };
-  } catch {
-    // On a transient error, retry sooner than the normal 5-min window.
-    return { props: { initialResources: [] }, revalidate: 60 };
+    // "Today's commute" (global pick) rendered on the server so the hero image
+    // is in the HTML and preloaded, instead of arriving after a client fetch
+    // (QA F2 follow-up: the largest paint used to land ~12 s on slow 4G).
+    // Best-effort: a failure here just leaves the client fetch to fill it.
+    let initialFeatured = null;
+    try { initialFeatured = await buildFeatured(''); } catch (e) { console.error('[home] featured pick failed:', e.message); }
+    return { props: { initialResources, initialFeatured }, revalidate: 300 };
+  } catch (err) {
+    // QA F7: an empty ranking used to be served (and cached) when Supabase
+    // hiccuped. Throwing keeps the last good home page instead.
+    console.error('[home] getStaticProps failed:', err?.message || err);
+    throw err;
   }
 }
 
-export default function Home({ initialResources }) {
+export default function Home({ initialResources, initialFeatured = null }) {
   const router = useRouter();
   const { user, profile, signOut } = useAuth();
+  const hasClaims = useHasClaims(user);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const { bookmarkIds, count: bookmarkCount } = useBookmarks();
   const [showSignIn, setShowSignIn] = useState(false);
@@ -673,9 +690,12 @@ export default function Home({ initialResources }) {
   function setPickKey(next) { setPickKeyRaw(next); track('specialty_pick', { specialty: next || 'cleared' }); }
 
   // "Today's commute": the playable episode in the hero (see /api/featured-episode).
-  const [featured, setFeatured] = useState(null);
-  const [featuredLoaded, setFeaturedLoaded] = useState(false);
+  const [featured, setFeatured] = useState(initialFeatured && initialFeatured.episode ? initialFeatured : null);
+  const [featuredLoaded, setFeaturedLoaded] = useState(!!(initialFeatured && initialFeatured.episode));
   useEffect(() => {
+    // The server already rendered the global pick; only fetch for a specialty
+    // pick (or when the server had nothing).
+    if (!pickKey && initialFeatured && initialFeatured.episode) { setFeatured(initialFeatured); setFeaturedLoaded(true); return; }
     let active = true;
     const qs = pickKey ? `?specialty=${encodeURIComponent(pickKey)}` : '';
     fetch(`/api/featured-episode${qs}`).then(r => r.json())
@@ -686,12 +706,18 @@ export default function Home({ initialResources }) {
   }, [pickKey]);
   const featuredPlayback = useFeaturedPlayback(featured && featured.episode, featured && featured.pick);
 
-  const [submitOpen, setSubmitOpen] = useState(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('submit') === '1');
+  const [submitOpen, setSubmitOpen] = useState(false);
+  // Read ?submit=1 after the first paint: the server can't see the URL's query
+  // on this static page, so reading it during render made the two disagree.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('submit') === '1') setSubmitOpen(true);
+  }, []);
   const [submitUrl, setSubmitUrl] = useState('');
+  const [submitEmail, setSubmitEmail] = useState('');   // optional; kept private (resources_private), lets Andrei reply
   const [submitState, setSubmitState] = useState('idle'); // idle | loading | success | error
   const [submitError, setSubmitError] = useState('');
   const [submitResult, setSubmitResult] = useState(null);
-  useEscapeKey(submitOpen, () => setSubmitOpen(false));
+  const submitDialog = useDialog(submitOpen, () => setSubmitOpen(false), { label: 'Suggest a resource' });
   useEscapeKey(showUserMenu, () => setShowUserMenu(false));
 
   useEffect(() => {
@@ -733,7 +759,7 @@ export default function Home({ initialResources }) {
       const res = await fetch('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: submitUrl, turnstileToken: token }),
+        body: JSON.stringify({ url: submitUrl, turnstileToken: token, email: submitEmail.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Something went wrong');
@@ -978,7 +1004,7 @@ export default function Home({ initialResources }) {
   // The single search field. A plain render function (not a component) so the
   // input keeps focus across re-renders; used in the hero and in filter mode.
   function renderSearchField({ inHero }) {
-    const n = episodeCount ? episodeCount.toLocaleString() : '37,000';
+    const n = episodeCount ? episodeCount.toLocaleString() : '40,000';
     return (
       <form role="search" onSubmit={e => { e.preventDefault(); submitSearch(episodeQuery); }}
         style={{ display:'flex', alignItems:'center', gap:10, background:'#fff', border:`1px solid #d9d5c9`, borderRadius:12, padding:'0 6px 0 14px', height: inHero ? 50 : 48, boxShadow:'0 1px 4px rgba(0,0,0,0.06)', maxWidth: inHero ? 560 : 'none' }}>
@@ -986,8 +1012,8 @@ export default function Home({ initialResources }) {
           <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
         </svg>
         <input aria-label="Search episodes, shows and books" value={episodeQuery} onChange={e => setEpisodeQuery(e.target.value)}
-          placeholder={isMobile ? `Search ${n} episodes…` : `Search ${n} episodes… try "tax strategies" or "hiring an associate"`}
-          style={{ border:'none', background:'transparent', fontSize:15, color:'#111', outline:'none', flex:1, minWidth:0, height:44, fontFamily:FONT_BODY }} />
+          placeholder={isMobile ? `Search ${n} episodes…` : `Search ${n} episodes… try "tax strategies"`}
+          style={{ border:'none', background:'transparent', fontSize:16, color:'#111', outline:'none', flex:1, minWidth:0, height:44, fontFamily:FONT_BODY }} />
         {(episodeQuery || search) && (
           <button type="button" onClick={clearSearch} aria-label="Clear search"
             style={{ border:'none', background:'none', cursor:'pointer', color:MUTED, fontSize:20, padding:'0 4px', lineHeight:1 }}>×</button>
@@ -1073,7 +1099,7 @@ export default function Home({ initialResources }) {
               <div style={{ fontSize:10, letterSpacing:'0.12em', textTransform:'uppercase', color:MUTED, fontWeight:600, display:'flex', alignItems:'center', gap:5 }}>
                 <span style={{ display:'inline-block', width:7, height:7, borderRadius:'50%', background:'#e53e3e', animation:'livePulse 1.4s ease-in-out infinite' }} />
                 Live from the feeds
-                <style>{`@keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(0.7)} }`}</style>
+                <style>{`@keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(0.7)} } @media (prefers-reduced-motion: reduce) { [style*=livePulse] { animation: none !important; } }`}</style>
               </div>
             </div>
             {/* Both sub-rows scroll like the other carousels; the box + labels stay. */}
@@ -1122,7 +1148,7 @@ export default function Home({ initialResources }) {
                   style={{ display:'flex', alignItems:'center', gap:14, padding:'12px 0', borderBottom:`0.5px solid ${BORDER}`, cursor:'pointer' }}
                   onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
                   onMouseLeave={e => e.currentTarget.style.background='transparent'}>
-                  <Logo url={r.fields.URL} name={r.fields.Name} size={36} imageUrl={r.fields['Image URL']} />
+                  <Logo name={r.fields.Name} size={36} images={resourceImages(r.fields)} />
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontSize:14, fontWeight:500, color:'#111', marginBottom:2 }}>{r.fields.Name}<NewBadge /></div>
                     <div style={{ fontSize:11, color:MUTED }}>
@@ -1173,6 +1199,7 @@ export default function Home({ initialResources }) {
 
       <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
       <link rel="apple-touch-icon" href="/logo.png" />
+      {initialFeatured?.episode?.image && <link rel="preload" as="image" href={thumb(initialFeatured.episode.image, 384)} fetchPriority="high" />}
 
       {/* JSON-LD structured data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -1214,7 +1241,7 @@ export default function Home({ initialResources }) {
           {/* Nav logo — round mark + wordmark on mobile, wide crop on desktop */}
           <a href="/" className="tdc-navlogo" style={{ display:'flex', alignItems:'center', gap:9, textDecoration:'none', flexShrink:0, color:'#111', minWidth:0 }}>
             <span className="tdc-mob">
-              <img src="/logo.png" alt="" style={{ height:34, width:34, borderRadius:'50%', flexShrink:0 }} />
+              <img src="/logo-96.png" alt="" width={34} height={34} style={{ height:34, width:34, borderRadius:'50%', flexShrink:0 }} />
               <span style={{ fontFamily:FONT_DISPLAY, fontWeight:700, fontSize:15, letterSpacing:-0.2, whiteSpace:'nowrap' }}>The Dental Commute</span>
             </span>
             <span className="tdc-desk"><img src="/wide-logo.png" alt="The Dental Commute" style={{ height:90, width:'auto', marginTop:-23, marginBottom:-23 }} /></span>
@@ -1258,6 +1285,13 @@ export default function Home({ initialResources }) {
                       onMouseLeave={e => e.currentTarget.style.background='#fff'}>
                       🎧 My Listening
                     </Link>
+                    {hasClaims && (
+                      <Link href="/my-resources" style={{ display:'block', padding:'11px 16px', fontSize:13, color:'#333', textDecoration:'none', fontFamily:FONT_BODY, borderBottom:`1px solid ${BORDER}` }}
+                        onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
+                        onMouseLeave={e => e.currentTarget.style.background='#fff'}>
+                        🎙 My resources
+                      </Link>
+                    )}
                     <Link href="/profile" style={{ display:'block', padding:'11px 16px', fontSize:13, color:'#333', textDecoration:'none', fontFamily:FONT_BODY, borderBottom:`1px solid ${BORDER}` }}
                       onMouseEnter={e => e.currentTarget.style.background='#faf9f6'}
                       onMouseLeave={e => e.currentTarget.style.background='#fff'}>
@@ -1334,6 +1368,8 @@ export default function Home({ initialResources }) {
         {!anyFilterActive && !isDemo && resources.length > 0 && (
           <CommuteFilter isMobile={isMobile} pick={pick} />
         )}
+        {/* Journal Briefings — our own weekly shows; hidden until one has published. */}
+        {!anyFilterActive && !isDemo && <JournalBriefingsRow isMobile={isMobile} />}
 
         {/* ── Filter / results mode ───────────────────────────────────────
             Reached from a search, a type tab or a chip. Shows the type tabs,
@@ -1455,7 +1491,7 @@ export default function Home({ initialResources }) {
               <div style={{ padding: TOP_ZONE_PAD }}>
               <TopIndex resources={homeResources} categories={VISIBLE_CATEGORIES} isMobile={isMobile}
             onSeeAll={label => { setActiveCategory(label); setExpandedId(null); track('index_see_all', { tab: label }); }}
-            renderLogo={(r, size) => <Logo url={r.fields.URL} name={r.fields.Name} size={size} imageUrl={ytStats[r.id]?.avatar || podStats[r.id]?.showArt || bookStats[r.id]?.cover || r.fields['Image URL'] || r.fields['Auto Image URL']} />} />
+            renderLogo={(r, size) => <Logo name={r.fields.Name} size={size} images={resourceImages(r.fields, { before: [ytStats[r.id]?.avatar, podStats[r.id]?.showArt, bookStats[r.id]?.cover] })} />} />
               </div>
             )}
 
@@ -1492,7 +1528,7 @@ export default function Home({ initialResources }) {
                   const yt   = f.Type === 'YouTube' ? (ytStats[r.id]  || null) : null;
                   const pod  = f.Type === 'Podcast'  ? (podStats[r.id] || null) : null;
                   const book = f.Type === 'Book'     ? (bookStats[r.id]|| null) : null;
-                  const logoImage = yt?.avatar || pod?.showArt || book?.cover || f['Image URL'];
+                  const logoImages = resourceImages(f, { before: [yt?.avatar, pod?.showArt, book?.cover] });
                   return (
                     <div key={r.id} style={{ borderBottom:`0.5px solid ${BORDER}` }}>
                       <div onClick={() => setExpandedId(isOpen ? null : r.id)}
@@ -1501,7 +1537,7 @@ export default function Home({ initialResources }) {
                         onMouseLeave={e => { if (!isOpen) e.currentTarget.style.background='transparent'; }}
                       >
                         <div style={{ fontSize:11, color: isMobile ? '#888' : '#ccc', minWidth: isMobile ? 14 : 22, textAlign:'right', flexShrink:0, fontWeight:500 }}>{i+1}</div>
-                        <Logo url={f.URL} name={f.Name} size={40} imageUrl={logoImage} />
+                        <Logo name={f.Name} size={40} images={logoImages} />
                         <div style={{ flex:1, minWidth:0 }}>
                           <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:2, minWidth:0 }}>
                             <div style={{ fontSize: isMobile ? 15 : 14, fontWeight:500, color:'#111', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
@@ -1545,7 +1581,7 @@ export default function Home({ initialResources }) {
                                 {yt.recentVideos.map((v, idx) => (
                                   <a key={idx} href={v.url} target="_blank" rel="noopener noreferrer"
                                     style={{ display:'block', borderRadius:7, overflow:'hidden', position:'relative', textDecoration:'none' }}>
-                                    <img src={v.thumbnail} alt={v.title}
+                                    <img loading="lazy" src={v.thumbnail} alt={v.title}
                                       style={{ width:'100%', display:'block', borderRadius:7, aspectRatio:'16/9', objectFit:'cover' }} />
                                     <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center' }}>
                                       <div style={{ width:32, height:32, background:'rgba(0,0,0,0.65)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -1583,7 +1619,7 @@ export default function Home({ initialResources }) {
                           <div style={{ display:'flex', gap:32, flexDirection: isMobile ? 'column' : 'row' }}>
                             <div style={{ flex:1 }}>
                               {book?.cover && (
-                                <img src={book.cover} alt={f.Name}
+                                <img loading="lazy" src={thumb(book.cover, 256)} alt={f.Name}
                                   style={{ float:'right', width:80, borderRadius:4, boxShadow:'0 4px 16px rgba(0,0,0,0.15)', marginLeft:16, marginBottom:8 }} />
                               )}
                               {(book?.description || f.Description) && (
@@ -1658,7 +1694,7 @@ export default function Home({ initialResources }) {
                   const yt   = f.Type === 'YouTube' ? (ytStats[r.id]  || null) : null;
                   const pod  = f.Type === 'Podcast'  ? (podStats[r.id] || null) : null;
                   const book = f.Type === 'Book'     ? (bookStats[r.id]|| null) : null;
-                  const logoImage2 = yt?.avatar || pod?.showArt || book?.cover || f['Image URL'];
+                  const logoImages2 = resourceImages(f, { before: [yt?.avatar, pod?.showArt, book?.cover] });
                   return (
                     <div key={r.id}
                       onClick={() => router.push(`/resource/${r.id}`)}
@@ -1667,7 +1703,7 @@ export default function Home({ initialResources }) {
                       onMouseLeave={e => e.currentTarget.style.background='transparent'}
                     >
                       <div style={{ fontSize:11, color: isMobile ? '#888' : '#ccc', minWidth: isMobile ? 14 : 22, textAlign:'right', flexShrink:0, fontWeight:500 }}>{i+1}</div>
-                      <Logo url={f.URL} name={f.Name} size={40} imageUrl={logoImage2} />
+                      <Logo name={f.Name} size={40} images={logoImages2} />
                       <div style={{ flex:1, minWidth:0 }}>
                         <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:2, minWidth:0 }}>
                           <div style={{ fontSize: isMobile ? 15 : 14, fontWeight:500, color:'#111', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
@@ -1729,7 +1765,7 @@ export default function Home({ initialResources }) {
       {/* Submission modal */}
       {submitOpen && (
         <div onClick={() => setSubmitOpen(false)} style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:24 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background:'#fff', borderRadius:10, padding:36, maxWidth:480, width:'100%', boxShadow:'0 8px 40px rgba(0,0,0,0.18)', fontFamily:FONT_BODY }}>
+          <div {...submitDialog.props} onClick={e => e.stopPropagation()} style={{ outline:'none', background:'#fff', borderRadius:10, padding:36, maxWidth:480, width:'100%', boxShadow:'0 8px 40px rgba(0,0,0,0.18)', fontFamily:FONT_BODY }}>
 
             {submitState === 'success' ? (
               <div style={{ textAlign:'center', padding:'12px 0' }}>
@@ -1760,6 +1796,15 @@ export default function Home({ initialResources }) {
                     placeholder="https://..."
                     value={submitUrl}
                     onChange={e => setSubmitUrl(e.target.value)}
+                    disabled={submitState === 'loading'}
+                    style={{ width:'100%', boxSizing:'border-box', padding:'10px 12px', border:'1px solid #ddd', borderRadius:5, fontSize:14, fontFamily:FONT_BODY, marginBottom:16, outline:'none' }}
+                  />
+                  <label style={{ display:'block', fontSize:12, fontWeight:600, color:'#555', marginBottom:6, letterSpacing:'0.05em', textTransform:'uppercase' }}>Your email <span style={{ fontWeight:400, textTransform:'none', letterSpacing:0, color:MUTED }}>(optional, never shown)</span></label>
+                  <input
+                    type="email"
+                    placeholder="So we can tell you when it's listed"
+                    value={submitEmail}
+                    onChange={e => setSubmitEmail(e.target.value)}
                     disabled={submitState === 'loading'}
                     style={{ width:'100%', boxSizing:'border-box', padding:'10px 12px', border:'1px solid #ddd', borderRadius:5, fontSize:14, fontFamily:FONT_BODY, marginBottom:16, outline:'none' }}
                   />

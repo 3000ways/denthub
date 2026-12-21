@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
   try {
     // Relevance-ranked (title hits first, exact word forms over stemmed
-    // look-alikes, dental synonyms) — see migration 0027.
+    // look-alikes, dental synonyms) — see migration 0041.
     const { data, error } = await supabase.rpc('search_episodes', {
       p_q: query,
       p_alts: expandQuery(query),

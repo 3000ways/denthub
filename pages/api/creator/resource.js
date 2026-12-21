@@ -6,6 +6,21 @@
 // evidence behind a score for a public listing).
 
 import { adminGetResource } from '../../../lib/resources-db-admin';
+import { getSupabaseAdmin } from '../../../lib/supabase-admin';
+
+// Who is asking? A signed-in visitor sends their Supabase token (lib/auth-headers.js).
+// Returns the user's claim status on this resource ('approved' | 'pending' | 'rejected'), or null.
+async function claimStatusFor(req, resourceId) {
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  try {
+    const admin = getSupabaseAdmin();
+    const { data: { user } = {} } = await admin.auth.getUser(token);
+    if (!user) return null;
+    const { data } = await admin.from('resource_claims').select('status').eq('resource_id', resourceId).eq('user_id', user.id).order('created_at', { ascending: false }).limit(1);
+    return data && data[0] ? data[0].status : null;
+  } catch { return null; }
+}
 
 export default async function handler(req, res) {
   const { id } = req.query;
@@ -19,6 +34,13 @@ export default async function handler(req, res) {
   }
   if (!record) return res.status(404).json({ error: 'Resource not found' });
   const f = record.fields || {};
+
+  // QA O11: this used to hand Draft/Rejected/Archived listings (and the judge's
+  // rationale) to anyone who guessed an id. Unpublished listings and the
+  // rationale now go only to someone with a claim on the resource.
+  const claim = await claimStatusFor(req, id);
+  if (f.Status !== 'Published' && !claim) return res.status(404).json({ error: 'Resource not found' });
+  const showRationale = claim === 'approved';
 
   return res.status(200).json({
     id: record.id,
@@ -37,7 +59,7 @@ export default async function handler(req, res) {
       clinicalDepth: f['Clinical Depth Score'] ?? null,
       final: f['Final Score'] ?? null,
     },
-    scoreRationale: f['Score Rationale'] || '',
+    scoreRationale: showRationale ? String(f['Score Rationale'] || '').replace(/\s+([.,;:!?])/g, '$1').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').trim() : '',
     lastJudged: f['Last Judged'] || null,
   });
 }

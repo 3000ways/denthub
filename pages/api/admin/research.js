@@ -300,6 +300,7 @@ export default async function handler(req, res) {
         // it with the real RSS show art.
         ...(r.ImageURL   && r.ImageURL.trim()   ? { 'Auto Image URL': r.ImageURL.trim() } : {}),
         Source: 'AI Agent',
+        Status: 'Draft',   // was unset → status NULL, invisible to the admin's Draft filter (QA A06)
         'Submission Status': 'Pending',
       },
     }));

@@ -9,37 +9,14 @@
 // little "X of Y listeners said AI" acknowledgement. This is a SIGNAL only —
 // nothing here ever flips a public label (that stays human-gated in Airtable).
 
-import crypto from 'crypto';
 import { getSupabaseAdmin } from '../../lib/supabase-admin';
+import { verifyTurnstile, clientIp, hashIp } from '../../lib/turnstile';
 
 const VALID_VERDICTS = ['ai', 'human', 'unsure'];
 
-async function verifyTurnstile(token, ip) {
-  if (!process.env.TURNSTILE_SECRET_KEY) return false;
-  try {
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret: process.env.TURNSTILE_SECRET_KEY, response: token, remoteip: ip }),
-    });
-    const data = await res.json();
-    return data.success === true;
-  } catch {
-    return false;
-  }
-}
 
-function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) return String(fwd).split(',')[0].trim();
-  return req.socket?.remoteAddress || 'unknown';
-}
 
 // Salted, non-reversible fingerprint of the voter's IP — same scheme as reports.
-function hashIp(ip) {
-  const salt = process.env.TURNSTILE_SECRET_KEY || 'denthub-voice-salt';
-  return crypto.createHash('sha256').update(`${salt}:${ip}`).digest('hex');
-}
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)

@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AUDIENCES, BLOCK_META, blockAvailableFor, isRenamable, DISCOVER_DEFAULT_COUNTS, DISCOVER_KINDS, PERSONAL_DEFAULT_COUNTS, PERSONAL_KINDS } from '../../lib/home-layout';
 import { VOICE_TYPES, VOICE_STATUSES } from '../../lib/voice';
+import { defaultIntroText } from '../../lib/briefing-script';
+import { CLUSTERS as BRIEFING_CLUSTERS } from '../../lib/journals';
 
 const GREEN = '#0F6E56';
 const BORDER = '#e8e8e8';
@@ -665,7 +667,13 @@ function ResourceCard({ item, onDelete }) {
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
               <QueueCardLogo imageUrl={form['Image URL']} siteUrl={form.URL} name={form.Name} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#111', lineHeight: 1.3, marginBottom: 5 }}>{form.Name || '(untitled)'}</div>
+                {/* Title links to the resource's public page (new tab, so the admin list stays put).
+                    Only Published resources have a live page — drafts/archived will show "not found". */}
+                <a href={`/resource/${encodeURIComponent(item.id)}`} target="_blank" rel="noopener noreferrer"
+                  title="Open this resource's page on The Dental Commute"
+                  style={{ display: 'block', fontSize: 15, fontWeight: 700, color: '#111', lineHeight: 1.3, marginBottom: 5, textDecoration: 'underline', textDecorationColor: '#d1d5db', textUnderlineOffset: 3 }}>
+                  {form.Name || '(untitled)'}
+                </a>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <SourceBadge source={f.Source} />
                   {form.Type && <span style={{ fontSize: 11, color: '#fff', background: '#6b7280', padding: '2px 8px', borderRadius: 20, fontWeight: 600 }}>{form.Type}</span>}
@@ -1036,6 +1044,11 @@ function ScoringTab() {
 
   return (
     <div>
+      {status?.stale && (
+        <div style={{ background: '#fff8e8', border: '1px solid #e0b060', color: '#7a4d00', borderRadius: 8, padding: '10px 14px', fontSize: 13, marginBottom: 14 }}>
+          ⚠ The daily scoring cron has not logged a run for {status.staleDays} days (last: {ago(status.newestRunAt)}). Check Vercel → Cron Jobs; the buttons below run a pass by hand.
+        </div>
+      )}
       <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111', margin: '0 0 6px' }}>Score Resources</h2>
       <p style={{ fontSize: 13, color: '#888', marginBottom: 14, lineHeight: 1.6 }}>
         Every ranking score is computed from <strong>real, measurable signals</strong> instead of being guessed — then
@@ -1269,11 +1282,16 @@ function ClaimsTab() {
   }, [showInvite]);
 
   async function act(claimId, action) {
+    let note = null;
+    if (action === 'reject') {
+      note = window.prompt('Short reason the owner will see on their dashboard (optional):', '');
+      if (note === null) return;   // cancelled
+    }
     setActing(claimId);
     try {
       const r = await fetch('/api/admin/claims', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claimId, action }),
+        body: JSON.stringify({ claimId, action, note }),
       });
       const d = await r.json();
       if (d.error) { alert(d.error); return; }
@@ -2501,7 +2519,7 @@ function Login({ onLogin }) {
     e.preventDefault();
     setLoading(true); setError('');
     const r = await fetch('/api/admin/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-    if (r.ok) { onLogin(); } else { setError('Incorrect password'); setPassword(''); }
+    if (r.ok) { onLogin(); } else { const d = await r.json().catch(() => ({})); setError(d.error || 'Incorrect password'); setPassword(''); }
     setLoading(false);
   }
 
@@ -2613,6 +2631,22 @@ function EpisodeTaggingTab() {
               <div style={{ fontSize: 15, fontWeight: 700, color: '#111' }}>{status.remaining.toLocaleString()}</div>
             </div>
           </div>
+          {(() => {
+            // Freshness: are the newest episodes tagged? (QA F3 — tagging silently stalled for 10 weeks once.)
+            const tagged = status.newestTaggedAt ? new Date(status.newestTaggedAt) : null;
+            const untagged = status.newestUntaggedAt ? new Date(status.newestUntaggedAt) : null;
+            const behindDays = tagged && untagged ? Math.max(0, Math.round((untagged - tagged) / 86400000)) : 0;
+            const stale = behindDays > 3;
+            return (
+              <div style={{ border: `1px solid ${stale ? '#e0b060' : BORDER}`, background: stale ? '#fff8e8' : '#fff', borderRadius: 8, padding: '12px 14px', marginBottom: 20, fontSize: 12, color: '#444' }}>
+                <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#999', fontWeight: 600, marginBottom: 4 }}>Freshness</div>
+                Newest tagged episode: <strong>{tagged ? tagged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}</strong>
+                {' · '}newest untagged: <strong>{untagged ? untagged.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'none'}</strong>
+                {stale && <span style={{ color: '#8a5a00', fontWeight: 600 }}> · tagging is {behindDays} days behind — the daily 06:30 UTC tag cron should catch up; if not, run a backfill below.</span>}
+                {!stale && untagged && <span style={{ color: GREEN, fontWeight: 600 }}> · up to date</span>}
+              </div>
+            );
+          })()}
 
           <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
             {!running ? (
@@ -3125,7 +3159,7 @@ function PersonalRowEditor({ block, index, onSetCount }) {
 // ══════════════════════════════════════════
 const REPORT_REASON_LABEL = {
   broken: 'Broken', inappropriate: 'Inappropriate', irrelevant: 'Irrelevant',
-  offensive: 'Offensive', ai_voice: '🤖 Sounds AI', other: 'Other',
+  offensive: 'Offensive', ai_voice: '🤖 Sounds AI', inaccurate: '✎ Summary error (48 h)', other: 'Other',
 };
 
 function ReportsTab() {
@@ -3414,6 +3448,34 @@ function BriefingsTab() {
   const [pron, setPron] = useState([]);
   const [newTerm, setNewTerm] = useState({ term: '', spoken_as: '' });
   const [editing, setEditing] = useState({}); // journal id → spoken name draft
+  const [introDraft, setIntroDraft] = useState({}); // cluster → intro text being edited
+  const [introOpen, setIntroOpen] = useState({});   // cluster → editor open
+  function introDefault(c, js) {
+    const names = js.map(j => j.name.replace(/^The /, 'the ')).map(n => (/^(the|JADA|CRANIO)/i.test(n) ? n : `the ${n}`));
+    return defaultIntroText({ show: c.show, label: c.label.toLowerCase(), journalNames: names });
+  }
+  // Listen before you launch: render the saved introduction to audio (no publish).
+  const [previewing, setPreviewing] = useState({});   // cluster → true while rendering
+  async function previewIntro(cluster) {
+    setPreviewing(x => ({ ...x, [cluster]: true })); setError('');
+    try {
+      await loopRounds('/api/admin/briefing-preview', { cluster }, () => {});
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setPreviewing(x => { const y = { ...x }; delete y[cluster]; return y; }); }
+  }
+  // Distribution: directory links per show.
+  const [distDraft, setDistDraft] = useState({});   // cluster → { apple_url, spotify_url }
+  async function saveDist(cluster) {
+    const d = distDraft[cluster] || {};
+    await patchJournal({ cluster, ...(d.apple_url !== undefined ? { apple_url: d.apple_url } : {}), ...(d.spotify_url !== undefined ? { spotify_url: d.spotify_url } : {}) });
+    setDistDraft(x => { const y = { ...x }; delete y[cluster]; return y; });
+  }
+  async function saveIntro(cluster) {
+    const text = introDraft[cluster];
+    if (typeof text !== 'string') return;
+    await patchJournal({ cluster, intro_script: text });
+  }
 
   async function load() {
     setError('');
@@ -3427,6 +3489,17 @@ function BriefingsTab() {
 
   const [drafting, setDrafting] = useState(false);
   const [draftResult, setDraftResult] = useState(null);
+  const [repairing, setRepairing] = useState(false);
+  const [repairNote, setRepairNote] = useState('');
+  async function repairEpisodes() {
+    setRepairing(true); setRepairNote(''); setError('');
+    try {
+      const d = await callJson('/api/briefings/repair', {});
+      setRepairNote(d.repaired.length ? `Repaired ${d.repaired.length} episode row(s): ${d.repaired.map(x => `#${x.briefing_id}`).join(', ')}.` : 'Nothing to repair: every published episode has its site row.');
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setRepairing(false); }
+  }
   async function draftNow() {
     setDrafting(true); setDraftResult(null); setError('');
     try { const r = await fetch('/api/briefings/draft'); const d = await r.json(); if (d.error) setError(d.error); else setDraftResult(d); await load(); }
@@ -3435,6 +3508,69 @@ function BriefingsTab() {
   async function briefingAction(id, action) {
     const r = await fetch('/api/admin/briefings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
     const d = await r.json(); if (d.error) setError(d.error); else load();
+  }
+  // Hybrid format: prepare a drafted weekly here (licence check per paper, own-words
+  // summaries, final script) so the summaries can be read before anything renders.
+  // Loops until the endpoint says it is done (each call does ~40 s of work).
+  const [preparing, setPreparing] = useState({});   // briefing id → progress text
+  const [scriptOpen, setScriptOpen] = useState({}); // briefing id → full briefing (script shown)
+  const [rowNote, setRowNote] = useState({});       // briefing id → { text, error } shown under the row
+  // POST and read JSON; a gateway timeout (HTML, not JSON) becomes a readable, retryable error.
+  async function callJson(url, body) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const text = await res.text();
+    let d; try { d = JSON.parse(text); } catch { throw Object.assign(new Error(res.status === 504 || res.status === 502 ? 'That round took longer than the server allows. Progress is kept; continuing…' : `Server error ${res.status}`), { retryable: res.status >= 500 }); }
+    if (d.error) throw Object.assign(new Error(d.error), { retryable: res.status >= 500 || /slow right now|timeout|aborted/i.test(d.error) });
+    return d;
+  }
+  // Loop a round-based endpoint until done, retrying timeouts (progress is server-side).
+  async function loopRounds(url, body, onRound) {
+    let r, strikes = 0;
+    do {
+      try { r = await callJson(url, body); strikes = 0; }
+      catch (e) { if (e.retryable && strikes++ < 6) { onRound({ retrying: true, message: `${e.message} Retrying…` }); await new Promise(r => setTimeout(r, 2000)); continue; } throw e; }
+      onRound(r);
+      body = { ...body, force: false };   // a forced retry applies to the first round only
+    } while (!r.done);
+    return r;
+  }
+  async function prepareBriefing(id, { force = false } = {}) {
+    setPreparing(x => ({ ...x, [id]: 'Working…' })); setError(''); setRowNote(x => ({ ...x, [id]: { text: force ? 'Retrying the papers whose summary failed…' : 'Checking licences and writing summaries…' } }));
+    try {
+      await loopRounds('/api/briefings/prepare', { briefing_id: id, force }, r => {
+        if (r.retrying) return setRowNote(x => ({ ...x, [id]: { text: r.message } }));
+        setRowNote(x => ({ ...x, [id]: { text: r.done ? 'Summaries written.' : `Writing summaries: ${r.remaining} paper${r.remaining === 1 ? '' : 's'} to go…` } }));
+      });
+      await load(); await showScript(id);
+    } catch (e) { setRowNote(x => ({ ...x, [id]: { text: e.message, error: true } })); }
+    finally { setPreparing(x => { const y = { ...x }; delete y[id]; return y; }); }
+  }
+  // Hear a drafted weekly before anything is published: prepare if needed, then
+  // render through the shared cache in rounds (each call ~40 s of work).
+  const [listening, setListening] = useState({});   // briefing id → true while working
+  async function listenBriefing(b) {
+    setListening(x => ({ ...x, [b.id]: true })); setError('');
+    const started = Date.now();
+    const note = (text, error) => setRowNote(x => ({ ...x, [b.id]: { text: `${text} (${Math.round((Date.now() - started) / 1000)} s)`, error } }));
+    try {
+      if (b.kind === 'weekly' && !b.checks?.prepared) {
+        note('Step 1 of 2: checking licences and writing summaries…');
+        await loopRounds('/api/briefings/prepare', { briefing_id: b.id }, r => { if (r.retrying) return note(r.message); note(r.done ? 'Step 1 of 2 done: summaries written.' : `Step 1 of 2: writing summaries, ${r.remaining} paper${r.remaining === 1 ? '' : 's'} to go…`); });
+      }
+      note('Step 2 of 2: making the audio…');
+      await loopRounds('/api/admin/briefing-preview', { briefing_id: b.id }, d => {
+        if (d.retrying) return note(d.message);
+        if (d.done) return note(`Done: ${Math.round((d.seconds || 0) / 60)} min of audio, ${money(d.cents)} new. (Previews are voices only; the published episode adds the music signature.)`);
+        note(d.joining ? 'Step 2 of 2: joining the pieces into one file…' : `Step 2 of 2: making the audio, ${d.remaining} of ${d.total} pieces to go…${d.failed ? ` (${d.failed} slow piece${d.failed === 1 ? '' : 's'} will be retried)` : ''}`);
+      });
+      await load();
+    } catch (e) { note(`${e.message} Press the button again to continue; finished pieces are kept.`, true); }
+    finally { setListening(x => { const y = { ...x }; delete y[b.id]; return y; }); }
+  }
+  async function showScript(id) {
+    if (scriptOpen[id]) { setScriptOpen(x => { const y = { ...x }; delete y[id]; return y; }); return; }
+    const r = await fetch(`/api/admin/briefings?id=${id}`); const d = await r.json();
+    if (d.error) setError(d.error); else setScriptOpen(x => ({ ...x, [id]: d.briefing }));
   }
   async function harvestNow() {
     setBusy(true); setRunResult(null); setError('');
@@ -3486,10 +3622,10 @@ function BriefingsTab() {
 
   return (
     <div>
-      <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111', margin: '0 0 6px' }}>Journal Briefings</h2>
+      <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111', margin: '0 0 6px' }}>TDC Podcast — journal briefings</h2>
       <p style={{ fontSize: 13, color: '#888', marginBottom: 14, lineHeight: 1.6 }}>
-        A weekly AI-narrated podcast per specialty (<strong>Endodontics This Week</strong>, <strong>Orthodontics This Week</strong>, …) that reads the week&rsquo;s new papers from the top three journals.
-        Every night the harvester pulls new papers from PubMed and checks for a legal open-access copy. Sunday night the script is drafted; Monday morning it is rendered and published, automatically.
+        A weekly AI-narrated podcast per specialty (<strong>Endodontics This Week</strong>, <strong>Orthodontics This Week</strong>, …) that briefs you on the week&rsquo;s new papers from the top three journals.
+        Every night the harvester pulls new papers from PubMed and checks for a legal open-access copy. Monday morning the script is drafted, each paper is prepared (licence check; an own-words summary for all-rights-reserved papers, checked against the abstract; open-access abstracts read as published), then rendered. With &ldquo;Review before publishing&rdquo; on (the default), the episode waits here for you to listen and press Publish; off, Monday publishes on its own. You can also Listen to any drafted episode before Monday.
         <strong> Nothing here needs approval</strong> — this tab is for watching it run, switching shows on, fixing a spoken name, and seeing what it costs.
       </p>
 
@@ -3528,36 +3664,64 @@ function BriefingsTab() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>Episodes</div>
           <span style={{ fontSize: 11, color: '#888' }}>Scripts are drafted and rendered automatically every Monday morning (GitHub Actions → &ldquo;Render briefings&rdquo;). Draft now only prepares scripts; rendering still happens in that job.</span>
-          <button onClick={draftNow} disabled={drafting} style={{ marginLeft: 'auto', fontSize: 11, padding: '5px 10px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: drafting ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{drafting ? 'Drafting…' : 'Draft this week now'}</button>
+          <button onClick={repairEpisodes} disabled={repairing} title="Re-creates the site row of any published episode that lost it, so it plays on the site again" style={{ marginLeft: 'auto', fontSize: 11, padding: '5px 10px', border: `1px solid ${BORDER}`, color: '#555', borderRadius: 4, background: '#fff', cursor: repairing ? 'default' : 'pointer', fontFamily: FONT }}>{repairing ? 'Checking…' : 'Repair missing episodes'}</button>
+          <button onClick={draftNow} disabled={drafting} style={{ fontSize: 11, padding: '5px 10px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: drafting ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{drafting ? 'Drafting…' : 'Draft this week now'}</button>
           <a href="https://github.com/3000ways/denthub/actions/workflows/render-briefings.yml" target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#555', textDecoration: 'none', border: `1px solid ${BORDER}`, borderRadius: 4, padding: '5px 10px', background: '#fff' }}>Open render job ↗</a>
         </div>
-        {draftResult && <div style={{ fontSize: 12, color: GREEN, marginBottom: 8 }}>Week of {draftResult.weekOf}: {draftResult.drafted.length} drafted, {draftResult.trailers.length} trailers, {draftResult.skipped.length} skipped{draftResult.errors.length ? `, ${draftResult.errors.length} errors` : ''}</div>}
+        <div style={{ fontSize: 11, color: '#888', margin: '0 0 8px', lineHeight: 1.6 }}>An episode moves through: <strong>draft</strong> (script written) → <strong>summaries</strong> (licence check, own-words summaries) → <strong>audio</strong> (Make audio &amp; listen, optional) → <strong>ready for review</strong> (Monday's render, when review is on) → <strong>published</strong>.</div>
+        {repairNote && <div style={{ fontSize: 12, color: GREEN, marginBottom: 8 }}>{repairNote}</div>}
+        {draftResult && <div style={{ fontSize: 12, color: GREEN, marginBottom: 8 }}>Week of {draftResult.weekOf}: {draftResult.drafted.length} drafted, {draftResult.trailers.length} trailers, {draftResult.skipped.length} skipped{draftResult.errors.length ? `, ${draftResult.errors.length} errors` : ''}
+          {draftResult.errors.length > 0 && <div style={{ color: '#c0392b', marginTop: 4 }}>{draftResult.errors.map(e => <div key={e.cluster}>{e.cluster}: {e.error}</div>)}</div>}
+          {draftResult.skipped.length > 0 && <div style={{ color: '#777', marginTop: 2 }}>Skipped: {Object.entries(draftResult.skipped.reduce((m, x) => ({ ...m, [x.reason]: (m[x.reason] || 0) + 1 }), {})).map(([r, n]) => `${n} ${r}`).join(' · ')}</div>}
+        </div>}
         {(status?.briefings || []).length === 0 ? <div style={{ fontSize: 12, color: '#bbb' }}>Nothing yet. The first scripts are drafted the Sunday before the first Monday run.</div> : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead><tr style={{ color: '#999', textAlign: 'left' }}>
-              <th style={{ padding: '4px 6px 4px 0', fontWeight: 600 }}>Week</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Show</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Episode</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Status</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Length</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Cost</th><th style={{ padding: '4px 6px', fontWeight: 600 }}></th>
-            </tr></thead>
-            <tbody>
+          <div style={{ fontSize: 12 }}>
+            <div>
               {(status?.briefings || []).map(b => {
                 const show = clusters.find(c => c.key === b.cluster)?.show || b.cluster;
                 const col = { published: GREEN, failed: '#c0392b', draft: '#b45309', rendered: '#b45309', skipped: '#999', unpublished: '#999' }[b.status] || '#555';
+                const full = scriptOpen[b.id];
+                const speakerName = sp => (sp === 'reader' ? 'Adrian' : 'Grace');
+                const kindNote = { summary: 'our summary', quote: "authors' words", abstract: 'abstract, as published', short_version: "authors' words", headline_slot: 'in brief' };
                 return (
-                  <tr key={b.id} style={{ borderTop: `1px solid ${BORDER}` }}>
-                    <td style={{ padding: '6px 6px 6px 0', whiteSpace: 'nowrap' }}>{b.week_of}</td>
-                    <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>{show}{b.kind === 'trailer' ? ' · trailer' : ''}</td>
-                    <td style={{ padding: '6px', color: '#111' }}>{b.episode_id ? <a href={`/episode/${b.episode_id}`} target="_blank" rel="noopener noreferrer" style={{ color: '#111' }}>{b.title}</a> : (b.title || '—')}{b.error && <div style={{ fontSize: 11, color: '#c0392b' }}>{b.error}</div>}</td>
-                    <td style={{ padding: '6px', color: col, fontWeight: 600 }}>{b.status}</td>
-                    <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>{b.duration_seconds ? `${Math.round(b.duration_seconds / 60)} min` : '—'}</td>
-                    <td style={{ padding: '6px', whiteSpace: 'nowrap' }} title={b.cost_breakdown ? JSON.stringify(b.cost_breakdown) : ''}>{b.status === 'published' || b.status === 'rendered' ? money(b.cost_cents) : '—'}</td>
-                    <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>
-                      {b.status === 'published' && <button onClick={() => briefingAction(b.id, 'unpublish')} style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: '#c0392b' }}>Unpublish</button>}
-                      {['draft', 'failed', 'skipped', 'unpublished'].includes(b.status) && <button onClick={() => briefingAction(b.id, 'redraft')} style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>Re-draft</button>}
-                    </td>
-                  </tr>
+                  <React.Fragment key={b.id}>
+                  <div style={{ borderTop: `1px solid ${BORDER}`, padding: '10px 0' }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 11, color: '#777', marginBottom: 3 }}>
+                      <span style={{ fontWeight: 700, color: '#111' }}>{show}</span>
+                      <span>{b.kind === 'trailer' ? 'Introduction' : `Week of ${b.week_of}`}</span>
+                      <span style={{ color: col, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{b.status === 'rendered' ? 'ready for review' : b.status}</span>
+                      {b.duration_seconds ? <span>{Math.round(b.duration_seconds / 60)} min</span> : null}
+                      {(b.status === 'published' || b.status === 'rendered') && <span title={b.cost_breakdown ? JSON.stringify(b.cost_breakdown) : ''}>{money(b.cost_cents)}</span>}
+                    </div>
+                    <div style={{ color: '#111', fontSize: 13, fontWeight: 600, lineHeight: 1.35 }}>{b.episode_id ? <a href={`/episode/${b.episode_id}`} target="_blank" rel="noopener noreferrer" style={{ color: '#111' }}>{b.title}</a> : (b.title || '—')}{b.error && <div style={{ fontSize: 11, color: '#c0392b' }}>{b.error}</div>}{b.status === 'rendered' && b.audio_url && <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><audio controls preload="none" src={b.audio_url} style={{ height: 30, width: 260 }} /><span style={{ fontSize: 11, color: '#b45309', fontWeight: 600 }}>Rendered, waiting for your review. Nothing is public yet.</span></div>}
+                    {['draft', 'failed'].includes(b.status) && b.preview_url && <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><audio controls preload="none" src={b.preview_url} style={{ height: 30, width: 260 }} /><span style={{ fontSize: 11, color: '#777' }}>Preview {b.preview_at ? new Date(b.preview_at).toLocaleString() : ''}{b.preview_meta?.seconds ? ` · ${Math.round(b.preview_meta.seconds / 60)} min` : ''}{b.preview_meta ? ` · ${money(b.preview_meta.cents)} new audio` : ''}</span></div>}
+                    {b.checks?.modes && <div style={{ fontSize: 11, color: '#777' }} title={b.checks.quote_only?.length ? b.checks.quote_only.map(q => `#${q.id}: ${q.why}`).join('\n') : ''}>{Object.entries(b.checks.modes).map(([k, v]) => `${v} ${({ hybrid: 'summarised', verbatim: 'abstract in full', verbatim_nd: 'abstract in full (ND)', quote_only: 'title + conclusion only' })[k] || k}`).join(' · ')}{b.checks.llm_cents ? ` · summaries ${money(b.checks.llm_cents)}` : ''}</div>}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                      {b.status === 'published' && <button onClick={() => { if (window.confirm('Take this episode off the site and the feed? The row stays here so you can republish later.')) briefingAction(b.id, 'unpublish'); }} title="Removes the episode from the player, the site and the podcast feed" style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: '#c0392b' }}>Take offline</button>}
+                      {b.status === 'rendered' && <button onClick={() => briefingAction(b.id, 'publish')} title="Puts the episode on the site, in the player and in the podcast feed" style={{ fontSize: 11, padding: '3px 10px', border: 'none', borderRadius: 4, background: GREEN, color: '#fff', cursor: 'pointer', fontFamily: FONT, fontWeight: 700 }}>✓ Publish episode</button>}
+                      {['draft', 'failed'].includes(b.status) && <button onClick={() => listenBriefing(b)} disabled={!!listening[b.id]} title="Writes any missing summaries, then makes the audio so you can listen here. Nothing is published; Monday's render reuses every clip." style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: listening[b.id] ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{listening[b.id] ? 'Working…' : (b.preview_url ? '🔊 Re-make audio' : '🔊 Make audio & listen')}</button>}
+                      {['draft', 'failed', 'skipped', 'unpublished', 'rendered'].includes(b.status) && <button onClick={() => { if (window.confirm('Throw this draft away? The papers go back into the pool and the next draft rebuilds the episode from scratch.')) briefingAction(b.id, 'redraft'); }} title="Deletes this draft and returns its papers to the pool; press Draft this week now afterwards to rebuild it" style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: '#8a3a3a' }}>🗑 Start over</button>}
+                      {b.kind === 'weekly' && ['draft', 'failed'].includes(b.status) && <button onClick={() => prepareBriefing(b.id, { force: !!b.checks?.prepared })} disabled={!!preparing[b.id]} title="Checks each paper's licence and writes the own-words summaries (no audio yet). Pressing it again retries any paper whose summary failed the checks." style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: preparing[b.id] ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{preparing[b.id] || (b.checks?.prepared ? '✍ Retry failed summaries' : '✍ Write summaries')}</button>}
+                      {b.status !== 'skipped' && <button onClick={() => showScript(b.id)} style={{ fontSize: 11, padding: '3px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>{scriptOpen[b.id] ? 'Hide script' : '📄 Read script'}</button>}
+                    </div>
+                    {rowNote[b.id] && <div style={{ fontSize: 11, marginTop: 6, color: rowNote[b.id].error ? '#c0392b' : GREEN, fontWeight: 600 }}>{rowNote[b.id].text}</div>}
+                  </div>
+                  {full && (
+                    <div style={{ borderTop: `1px solid ${BORDER}`, background: '#fafaf7', padding: '10px 12px' }}>
+                        <div style={{ fontSize: 11, color: '#777', marginBottom: 6 }}>Script — {Array.isArray(full.script) ? full.script.length : 0} segments{full.checks?.prepared ? '' : ' (not prepared yet: summaries are written when you press Prepare or when the Monday job runs)'}. Read-only here; use Start over to rebuild it.</div>
+                        {(Array.isArray(full.script) ? full.script : []).map((sg, i) => (
+                          <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 8, padding: '4px 0', borderTop: i ? '1px solid #eee' : 'none', fontSize: 12, lineHeight: 1.45 }}>
+                            <div style={{ color: sg.speaker === 'reader' ? '#1d4ed8' : '#111', fontWeight: 600 }}>{speakerName(sg.speaker)}<div style={{ fontSize: 10, color: '#999', fontWeight: 400 }}>{kindNote[sg.kind] || sg.kind}</div></div>
+                            <div style={{ color: '#222' }}>{sg.text}</div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                  </React.Fragment>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+          </div>
         )}
       </div>
 
@@ -3574,8 +3738,88 @@ function BriefingsTab() {
               <span style={{ fontSize: 11, color: '#888' }}>{c.label}</span>
               <span style={{ marginLeft: 'auto', fontSize: 11, color: paused ? '#c0392b' : on ? GREEN : '#999', fontWeight: 600 }}>{paused ? 'PAUSED — no new episodes' : on ? 'ON — weekly' : 'OFF'}</span>
               {on && <button onClick={() => patchJournal({ cluster: c.key, paused: !paused })} style={{ fontSize: 11, padding: '4px 10px', border: `1px solid ${paused ? GREEN : '#e0b4b4'}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: paused ? GREEN : '#c0392b' }}>{paused ? 'Resume show' : 'Pause show'}</button>}
+              {on && (() => { const rv = status?.shows?.[c.key]?.review_required ?? true; return <button onClick={() => patchJournal({ cluster: c.key, review_required: !rv })} title={rv ? 'Monday renders the episode and waits for you to listen and press Publish' : 'Monday publishes on its own'} style={{ fontSize: 11, padding: '4px 10px', border: `1px solid ${rv ? GREEN : BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: rv ? GREEN : '#666' }}>{rv ? 'Review before publishing: on' : 'Review before publishing: off'}</button>; })()}
               <button onClick={() => patchJournal({ cluster: c.key, active: !on })} style={{ fontSize: 11, padding: '4px 10px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>{on ? 'Switch off' : 'Switch on'}</button>
             </div>
+            {/* Launch gate: introduction episode first, then Launch */}
+            {on && (() => {
+              const sh = status?.shows?.[c.key] || {};
+              const launched = !!sh.launched;
+              const open = !!introOpen[c.key];
+              const current = introDraft[c.key] ?? sh.intro_script ?? introDefault(c, js);
+              const dirty = (introDraft[c.key] ?? null) !== null && introDraft[c.key] !== (sh.intro_script || '');
+              return (
+                <div style={{ background: launched ? '#f3faf7' : '#fffaf0', border: `1px solid ${launched ? '#bfe3d3' : '#f0d9a8'}`, borderRadius: 6, padding: '10px 12px', marginBottom: 10, fontSize: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <strong style={{ color: launched ? GREEN : '#8a5a00' }}>{launched ? `Launched ${sh.launched_at ? new Date(sh.launched_at).toLocaleDateString() : ''}` : 'Not launched — nothing publishes yet'}</strong>
+                    <span style={{ color: '#666' }}>{sh.intro_script ? `Introduction saved${sh.intro_updated_at ? ` ${new Date(sh.intro_updated_at).toLocaleDateString()}` : ''}.` : 'Write the introduction episode first.'}</span>
+                    <button onClick={() => setIntroOpen(x => ({ ...x, [c.key]: !open }))} style={{ marginLeft: 'auto', fontSize: 11, padding: '4px 10px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>{open ? 'Close editor' : (sh.intro_script ? 'Edit introduction' : 'Write introduction')}</button>
+                    {sh.intro_script && <button onClick={() => previewIntro(c.key)} disabled={!!previewing[c.key]} title="Render the saved introduction to audio so you can hear it. Nothing is published; the audio is reused by the real render." style={{ fontSize: 11, padding: '4px 10px', border: `1px solid ${GREEN}`, color: GREEN, borderRadius: 4, background: '#fff', cursor: previewing[c.key] ? 'default' : 'pointer', fontFamily: FONT, fontWeight: 600 }}>{previewing[c.key] ? 'Making audio… (about a minute)' : (sh.intro_preview_url ? '🔊 Re-make the introduction audio' : '🔊 Make audio & listen to the introduction')}</button>}
+                    {!launched && <button onClick={() => patchJournal({ cluster: c.key, launched: true })} disabled={!sh.intro_script} title={sh.intro_script ? 'The next render run will publish the introduction, then weekly episodes' : 'Save an introduction first'} style={{ fontSize: 11, padding: '4px 12px', border: 'none', borderRadius: 4, background: sh.intro_script ? GREEN : '#ccc', color: '#fff', cursor: sh.intro_script ? 'pointer' : 'default', fontFamily: FONT, fontWeight: 700 }}>Launch show</button>}
+                    {launched && <button onClick={() => patchJournal({ cluster: c.key, launched: false })} style={{ fontSize: 11, padding: '4px 10px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT, color: '#c0392b' }}>Un-launch</button>}
+                  </div>
+                  {sh.intro_preview_url && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '6px 0 8px', fontSize: 11, color: '#666' }}>
+                      <audio controls preload="none" src={sh.intro_preview_url} style={{ height: 32, maxWidth: 360 }} />
+                      <span>Preview rendered {sh.intro_preview_at ? new Date(sh.intro_preview_at).toLocaleString() : ''}{sh.intro_preview_meta?.seconds ? ` · ${Math.round(sh.intro_preview_meta.seconds / 60)} min ${sh.intro_preview_meta.seconds % 60} s` : ''}{sh.intro_preview_meta ? ` · ${money(sh.intro_preview_meta.cents)}${sh.intro_preview_meta.cached_pieces ? ` (${sh.intro_preview_meta.cached_pieces} of ${sh.intro_preview_meta.pieces} pieces already cached)` : ''}` : ''}</span>
+                      {sh.intro_preview_stale && <span style={{ color: '#b45309', fontWeight: 600 }}>The introduction text changed after this preview — re-render to hear the current version.</span>}
+                    </div>
+                  )}
+                  {open && (
+                    <div style={{ marginTop: 10 }}>
+                      <div style={{ color: '#666', marginBottom: 6 }}>Grace reads this as episode 0, one paragraph per breath. Plain words only: no links, no reference numbers. Journal names as you want them spoken.</div>
+                      <textarea value={current} onChange={e => setIntroDraft(x => ({ ...x, [c.key]: e.target.value }))} rows={10} style={{ ...inp(), width: '100%', fontFamily: FONT, fontSize: 13, lineHeight: 1.5, resize: 'vertical' }} />
+                      <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
+                        <button onClick={() => saveIntro(c.key)} disabled={!dirty} style={{ fontSize: 12, padding: '6px 14px', border: 'none', borderRadius: 4, background: dirty ? GREEN : '#ccc', color: '#fff', cursor: dirty ? 'pointer' : 'default', fontFamily: FONT, fontWeight: 600 }}>Save introduction</button>
+                        <button onClick={() => setIntroDraft(x => ({ ...x, [c.key]: introDefault(c, js) }))} style={{ fontSize: 12, padding: '6px 12px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>Reset to template</button>
+                        <span style={{ color: '#888' }}>{Math.round(current.replace(/\s+/g, ' ').length / 11.3)} s spoken, roughly</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            {/* Distribution: feed, artwork, Apple / Spotify links, submission checklist */}
+            {on && (() => {
+              const sh = status?.shows?.[c.key] || {};
+              const feed = `https://thedentalcommute.com/api/podcast/${c.key}.xml`;
+              const d = distDraft[c.key] || {};
+              const apple = d.apple_url ?? sh.apple_url ?? '';
+              const spotify = d.spotify_url ?? sh.spotify_url ?? '';
+              const dirty = distDraft[c.key] && ((d.apple_url ?? sh.apple_url ?? '') !== (sh.apple_url || '') || (d.spotify_url ?? sh.spotify_url ?? '') !== (sh.spotify_url || ''));
+              const inp = { fontSize: 12, padding: '6px 8px', border: `1px solid ${BORDER}`, borderRadius: 4, fontFamily: FONT, width: '100%' };
+              return (
+                <div style={{ border: `1px dashed ${BORDER}`, borderRadius: 6, padding: '10px 12px', marginBottom: 10, display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  <img src={`/podcast/${c.key}.png`} alt="" style={{ width: 72, height: 72, borderRadius: 6, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 260, fontSize: 12 }}>
+                    <div style={{ fontWeight: 700, color: '#111', marginBottom: 6 }}>Distribution</div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                      <input readOnly value={feed} onFocus={e => e.target.select()} style={{ ...inp, color: '#444', background: '#fafaf7' }} />
+                      <button onClick={() => navigator.clipboard?.writeText(feed)} style={{ fontSize: 11, padding: '6px 10px', border: `1px solid ${BORDER}`, borderRadius: 4, background: '#fff', cursor: 'pointer', fontFamily: FONT }}>Copy</button>
+                      <a href={feed} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: GREEN }}>Open</a>
+                      <a href={`https://podba.se/validate/?url=${encodeURIComponent(feed)}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: GREEN, whiteSpace: 'nowrap' }}>Validate ↗</a>
+                      <a href={`/journals/${c.key}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: GREEN, whiteSpace: 'nowrap' }}>Show page ↗</a>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                      <input placeholder="Apple Podcasts link (once approved)" value={apple} onChange={e => setDistDraft(x => ({ ...x, [c.key]: { ...(x[c.key] || {}), apple_url: e.target.value } }))} style={inp} />
+                      <input placeholder="Spotify link (once approved)" value={spotify} onChange={e => setDistDraft(x => ({ ...x, [c.key]: { ...(x[c.key] || {}), spotify_url: e.target.value } }))} style={inp} />
+                      <button onClick={() => saveDist(c.key)} disabled={!dirty} style={{ fontSize: 11, padding: '6px 12px', border: 'none', borderRadius: 4, background: dirty ? GREEN : '#ccc', color: '#fff', cursor: dirty ? 'pointer' : 'default', fontFamily: FONT, fontWeight: 600 }}>Save</button>
+                    </div>
+                    <details style={{ color: '#555' }}>
+                      <summary style={{ cursor: 'pointer', color: GREEN, fontWeight: 600 }}>How to get listed on Apple Podcasts and Spotify</summary>
+                      <ol style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
+                        <li>Publish the introduction first: directories need at least one episode in the feed (the trailer counts).</li>
+                        <li>Check the feed with <strong>Validate</strong> above. It should show no errors (artwork 3000×3000, owner email, categories, episode enclosures).</li>
+                        <li><strong>Apple:</strong> podcastsconnect.apple.com → sign in with the Apple ID you want to own the show → “+” → New show → “Add a show with an RSS feed” → paste the feed address. Apple emails a verification code to <em>hello@thedentalcommute.com</em>. Review usually takes 1–5 days.</li>
+                        <li><strong>Spotify:</strong> creators.spotify.com → Get started → “I have a podcast” → paste the feed address → verify with the code sent to hello@. Usually live within hours.</li>
+                        <li>Paste the public links above and press Save. They appear on the show and episode pages immediately.</li>
+                        <li>Later, optional: Amazon Music / Audible (music.amazon.com/podcasts/submit) and Pocket Casts / Overcast pick the feed up from Apple automatically.</li>
+                      </ol>
+                    </details>
+                  </div>
+                </div>
+              );
+            })()}
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: papers.length ? 10 : 0 }}>
               <thead><tr style={{ color: '#999', textAlign: 'left' }}>
                 <th style={{ padding: '4px 6px 4px 0', fontWeight: 600 }}>Journal</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Spoken as</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Last 7 days</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Total</th><th style={{ padding: '4px 6px', fontWeight: 600 }}>Last harvest</th>
@@ -3663,7 +3907,7 @@ const TAB_GROUPS = [
       { label: 'Score Resources',  Component: ScoringTab },
       { label: 'Harvest Episodes', Component: EpisodeArchive },
       { label: 'Tag Episodes',     Component: EpisodeTaggingTab },
-      { label: 'Briefings',        Component: BriefingsTab },
+      { label: 'TDC Podcast',      Component: BriefingsTab },
     ],
   },
   {

@@ -8,6 +8,7 @@ import { EpisodeBookmarkProvider } from '../lib/episode-bookmarks-context';
 import { VotesProvider } from '../lib/votes-context';
 import { PlayerProvider, usePlayer } from '../lib/player-context';
 import PlayerBar from '../components/PlayerBar';
+import Toast from '../components/Toast';
 
 // Google Analytics 4 Measurement ID. Public by design (it ships in the page),
 // so a hardcoded fallback is fine; can be overridden via a Vercel env var.
@@ -35,6 +36,7 @@ function AppShell({ Component, pageProps }) {
         <Component {...pageProps} />
       </div>
       <PlayerBar />
+      <Toast />
     </>
   );
 }
@@ -47,6 +49,9 @@ export default function App({ Component, pageProps }) {
     <VotesProvider>
     <PlayerProvider>
       <Head>
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
@@ -58,9 +63,12 @@ export default function App({ Component, pageProps }) {
       </Head>
       {GA_ID && (
         <>
+          {/* gtag.js (186 KB, two long tasks) loads after the page is idle; the
+              stub below queues any earlier event in dataLayer, and gtag.js
+              replays the queue when it arrives — nothing is lost (QA F2). */}
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`}
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
           <Script id="google-analytics" strategy="afterInteractive">
             {`
