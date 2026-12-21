@@ -23,11 +23,13 @@ export default async function handler(req, res) {
   if (!isAdminAuthenticated(req)) return res.status(401).json({ error: 'Unauthorized' });
   try {
     if (req.method !== 'POST') { res.setHeader('Allow', ['POST']); return res.status(405).json({ error: 'Method not allowed' }); }
-    // Capped at 120 = 6 AI calls = 3 rounds through the tagger's 2-lane pool,
-    // which fits Vercel's 60 s cap. Tags are written only after every call of
-    // a batch returns, so an over-sized batch that gets killed saves nothing.
-    // (The admin button still asks for 300; the cap wins.)
-    const claimSize = Math.min(parseInt(req.query.claimSize, 10) || 120, 120);
+    // Capped at 80 = 4 AI calls = 2 rounds through the tagger's 2-lane pool,
+    // leaving room for each call's one retry inside Vercel's 60 s cap (120
+    // hit the cap during the 2026-12 re-tag once Perplexity started refusing
+    // calls). Tags are written only after every call of a batch returns, so a
+    // batch that gets killed saves nothing. (The admin button asks for 300;
+    // the cap wins.)
+    const claimSize = Math.min(parseInt(req.query.claimSize, 10) || 80, 80);
     const result = await tagUntaggedEpisodes({ claimSize, trigger: 'backfill' });
     // End of a backfill: rebuild the per-show specialty summary once.
     if (result.status === 'ok' && result.remaining === 0) {
