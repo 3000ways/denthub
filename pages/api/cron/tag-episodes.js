@@ -13,7 +13,7 @@
 // Guard: Vercel Cron's `Authorization: Bearer <CRON_SECRET>`, `?secret=`, or an
 // admin cookie (same pattern as harvest-episodes).
 
-import { tagUntaggedEpisodes } from '../../../lib/episode-tagger';
+import { tagUntaggedEpisodes, refreshShowSpecialtyShare } from '../../../lib/episode-tagger';
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
 
 export const config = { maxDuration: 60 };
@@ -44,7 +44,9 @@ export default async function handler(req, res) {
     }
     const tagged = rounds.reduce((n, r) => n + r.tagged, 0);
     const remaining = rounds.length ? rounds[rounds.length - 1].remaining : null;
-    return res.status(200).json({ ok: true, tagged, remaining, rounds, elapsedMs: Date.now() - startedAt });
+    // Keep the per-show specialty summary (home-page "I'm a…" scoping) current.
+    const sharesRefreshed = tagged > 0 && Date.now() - startedAt < 52000 ? await refreshShowSpecialtyShare() : false;
+    return res.status(200).json({ ok: true, tagged, remaining, rounds, sharesRefreshed, elapsedMs: Date.now() - startedAt });
   } catch (err) {
     console.error('[tag-episodes] error:', err.message);
     return res.status(500).json({ error: String(err.message || err), rounds, elapsedMs: Date.now() - startedAt });

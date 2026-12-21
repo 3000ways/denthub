@@ -678,7 +678,9 @@ export default function Home({ initialResources, initialFeatured = null }) {
   const [episodeLoading, setEpisodeLoading] = useState(false);
   const [episodeSearched, setEpisodeSearched] = useState(false);
   const [episodeCount, setEpisodeCount] = useState(0);
-  const [searchAll, setSearchAll] = useState(false); // ignore the specialty scope for one search
+  const [searchAll, setSearchAll] = useState(false); // ignore the specialty boost for one search (?all=1)
+  const [episodeNext, setEpisodeNext] = useState(null); // offset of the next results page, or null
+  const [episodeMoreLoading, setEpisodeMoreLoading] = useState(false);
 
   // "I'm a…" pick (hero chips). Stored in the browser; seeded from the profile
   // for signed-in dentists. Scopes the featured episode, the episode search and
@@ -845,24 +847,48 @@ export default function Home({ initialResources, initialFeatured = null }) {
     setEpisodeLoading(true);
     setEpisodeSearched(true);
     setEpisodes([]);
+    setEpisodeNext(null);
     setSearchAll(all);
     try {
-      // Search our own Supabase episode archive first (instant, full back-catalog).
-      // The "I'm a…" pick scopes results to that specialty's episodes unless the
-      // visitor asked for everything.
-      const scope = !all && pick ? `&tag=${encodeURIComponent(pick.tag)}` : '';
-      const res = await fetch(`/api/episode-search?q=${encodeURIComponent(q)}&max=20${scope}`);
+      // Search our own Supabase episode archive first (instant, full back-catalog,
+      // ranked by relevance). The "I'm a…" pick lifts that specialty's episodes
+      // to the top; it never hides the rest.
+      const res = await fetch(episodeSearchUrl(q, all, 0));
       const data = await res.json();
       let results = data.episodes || [];
+      let next = data.nextOffset ?? null;
       // Graceful fallback to the legacy live search if the archive has nothing
       // for this query yet (e.g. during initial seeding).
       if (results.length === 0) {
         const legacy = await fetch(`/api/episodes-search?q=${encodeURIComponent(q)}&max=20`);
         results = (await legacy.json()).episodes || [];
+        next = null;
       }
-      if (seq === searchSeq.current) setEpisodes(results);
+      if (seq === searchSeq.current) { setEpisodes(results); setEpisodeNext(next); }
     } catch { if (seq === searchSeq.current) setEpisodes([]); }
     finally { if (seq === searchSeq.current) setEpisodeLoading(false); }
+  }
+
+  function episodeSearchUrl(q, all, offset) {
+    const boost = !all && pick ? `&tag=${encodeURIComponent(pick.tag)}` : '';
+    return `/api/episode-search?q=${encodeURIComponent(q)}&max=20&offset=${offset}${boost}`;
+  }
+
+  async function loadMoreEpisodes() {
+    const q = search || episodeQuery;
+    if (episodeNext == null || !q) return;
+    const seq = searchSeq.current;
+    setEpisodeMoreLoading(true);
+    try {
+      const data = await (await fetch(episodeSearchUrl(q, searchAll, episodeNext))).json();
+      if (seq !== searchSeq.current) return;
+      setEpisodes(prev => {
+        const have = new Set(prev.map(e => e.id));
+        return [...prev, ...(data.episodes || []).filter(e => !have.has(e.id))];
+      });
+      setEpisodeNext(data.nextOffset ?? null);
+    } catch { /* keep what we have */ }
+    finally { if (seq === searchSeq.current) setEpisodeMoreLoading(false); }
   }
 
   // The address bar holds the search (?q=, plus &all=1 for "Search all episodes"),
@@ -894,6 +920,7 @@ export default function Home({ initialResources, initialFeatured = null }) {
     setEpisodeLoading(false);
     setEpisodeSearched(false);
     setSearchAll(false);
+    setEpisodeNext(null);
   }
   function clearSearch() {
     if (router.query.q) setSearchInUrl('');
@@ -1378,34 +1405,30 @@ export default function Home({ initialResources, initialFeatured = null }) {
             )}
             {!episodeLoading && episodeSearched && episodes.length === 0 && (
               <div style={{ padding:'36px 0', textAlign:'center', color:MUTED, fontSize:14 }}>
-                No episodes found for "{search || episodeQuery}"{pick && !searchAll ? ` in ${pick.label.toLowerCase()} episodes` : ''}.
-                {pick && !searchAll && (
-                  <button onClick={() => submitSearch(search || episodeQuery, { all: true })}
-                    style={{ marginLeft:8, fontSize:13, color:GREEN, fontWeight:600, background:'none', border:'none', cursor:'pointer', padding:0, fontFamily:FONT_BODY }}>
-                    Search all episodes →
-                  </button>
-                )}
+                No episodes found for "{search || episodeQuery}". Try a shorter or more general term.
               </div>
             )}
             {!episodeLoading && episodes.length > 0 && (
               <>
                 <div style={{ fontSize:10, letterSpacing:'0.12em', textTransform:'uppercase', color:MUTED, fontWeight:600, marginBottom:4 }}>
-                  {episodes.length} episodes found
+                  {episodeNext != null ? `Top ${episodes.length} episodes` : `${episodes.length} episodes found`}
                 </div>
                 <div style={{ fontSize:12, color:MUTED, marginBottom:18, display:'flex', gap:10, alignItems:'center', flexWrap:'wrap' }}>
-                  <span>Results for <span style={{ color:'#111', fontWeight:500 }}>"{search || episodeQuery}"</span>{pick && !searchAll ? ` in ${pick.label.toLowerCase()} episodes` : ' across all podcasts'}</span>
-                  {pick && !searchAll && (
-                    <button onClick={() => submitSearch(search || episodeQuery, { all: true })}
-                      style={{ fontSize:12, color:GREEN, fontWeight:600, background:'none', border:'none', cursor:'pointer', padding:0, fontFamily:FONT_BODY }}>
-                      Search all episodes →
-                    </button>
-                  )}
+                  <span>Best matches for <span style={{ color:'#111', fontWeight:500 }}>"{search || episodeQuery}"</span>{pick && !searchAll ? ` · ${pick.label.toLowerCase()} episodes ranked first` : ' across all podcasts'}</span>
                 </div>
                 <div>
                   {episodes.map((ep, i) => (
                     <EpisodeCard key={ep.id || i} ep={ep} />
                   ))}
                 </div>
+                {episodeNext != null && (
+                  <div style={{ textAlign:'center', marginTop:16 }}>
+                    <button onClick={loadMoreEpisodes} disabled={episodeMoreLoading}
+                      style={{ fontSize:13, fontWeight:600, color:GREEN, background:'#fff', border:`1px solid ${GREEN}`, borderRadius:8, padding:'9px 18px', cursor: episodeMoreLoading ? 'default' : 'pointer', fontFamily:FONT_BODY, opacity: episodeMoreLoading ? 0.6 : 1 }}>
+                      {episodeMoreLoading ? 'Loading…' : 'Show more episodes'}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>

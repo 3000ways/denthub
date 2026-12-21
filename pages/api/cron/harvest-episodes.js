@@ -10,7 +10,7 @@
 // many episodes are stored per show without kicking off a harvest.
 
 import { harvestBatch, getCoverage, getStats, repairMissingFeeds } from '../../../lib/harvester';
-import { tagUntaggedEpisodes } from '../../../lib/episode-tagger';
+import { tagUntaggedEpisodes, refreshShowSpecialtyShare } from '../../../lib/episode-tagger';
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
 
 // Give the harvester room to work. Vercel caps this at the plan limit
@@ -60,6 +60,10 @@ export default async function handler(req, res) {
       }
     } else {
       tagging = { status: 'skipped_low_time_budget_see_tag_episodes_cron', elapsedMs: summary.elapsedMs };
+    }
+    // Keep the per-show specialty summary (home-page "I'm a…" scoping) current.
+    if (tagging?.tagged > 0 && Date.now() - startedAt < 50000) {
+      tagging.sharesRefreshed = await refreshShowSpecialtyShare();
     }
 
     // Self-heal: with any leftover budget, resolve real RSS feeds for a few
