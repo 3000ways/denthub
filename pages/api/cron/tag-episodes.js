@@ -40,7 +40,8 @@ export default async function handler(req, res) {
       if (Date.now() - startedAt > BUDGET_MS) break;
       const r = await tagUntaggedEpisodes({ claimSize: CLAIM, trigger: 'cron' });
       rounds.push({ status: r.status, tagged: r.tagged || 0, attempted: r.attempted || 0, remaining: r.remaining });
-      if (r.status !== 'ok' || !r.attempted || !r.remaining) break;
+      // remaining null = the count failed, not "done": keep going while rounds claim work.
+      if (r.status !== 'ok' || !r.attempted || r.remaining === 0) break;
     }
     const tagged = rounds.reduce((n, r) => n + r.tagged, 0);
     const remaining = rounds.length ? rounds[rounds.length - 1].remaining : null;

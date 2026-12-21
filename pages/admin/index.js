@@ -2586,13 +2586,18 @@ function EpisodeTaggingTab() {
         if (d.status === 'no_ai_key') { setError('PERPLEXITY_API_KEY is not configured in Vercel — tagging can\'t run yet.'); break; }
         if (d.status === 'no_taxonomy') { setError('No active quiz options found to tag against.'); break; }
         await loadStatus();
-        if (!d.attempted || d.remaining === 0) break; // nothing left to claim
+        // Stop only when nothing was claimed or the count says 0. remaining null
+        // means the count failed, not "done" — keep going.
+        if (!d.attempted || d.remaining === 0) break;
       }
     } catch (e) { setError(e.message); }
     finally { setRunning(false); }
   }
 
-  const pct = status && status.total > 0 ? Math.round((status.tagged / status.total) * 100) : 0;
+  const pct = status && status.total > 0 && status.tagged != null ? Math.round((status.tagged / status.total) * 100) : 0;
+  // Counts can come back null ("couldn't count right now") — show "…", never 0.
+  const num = n => (n == null ? '…' : n.toLocaleString());
+  const fullyTagged = status && status.remaining === 0;
 
   return (
     <div>
@@ -2612,7 +2617,7 @@ function EpisodeTaggingTab() {
         <>
           <div style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#666', marginBottom: 6 }}>
-              <span>{status.tagged.toLocaleString()} / {status.total.toLocaleString()} tagged</span>
+              <span>{num(status.tagged)} / {num(status.total)} tagged</span>
               <span>{pct}%</span>
             </div>
             <div style={{ height: 10, background: '#eee', borderRadius: 6, overflow: 'hidden' }}>
@@ -2628,7 +2633,7 @@ function EpisodeTaggingTab() {
             </div>
             <div style={{ border: `1px solid ${BORDER}`, borderRadius: 8, padding: '12px 14px' }}>
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#999', fontWeight: 600, marginBottom: 4 }}>Remaining</div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#111' }}>{status.remaining.toLocaleString()}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#111' }}>{num(status.remaining)}</div>
             </div>
           </div>
           {(() => {
@@ -2650,8 +2655,8 @@ function EpisodeTaggingTab() {
 
           <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
             {!running ? (
-              <button onClick={runBackfill} disabled={status.remaining === 0} style={{ flex: 1, padding: '12px', background: status.remaining === 0 ? '#e5e7eb' : GREEN, color: status.remaining === 0 ? '#999' : '#fff', border: 'none', borderRadius: 6, cursor: status.remaining === 0 ? 'default' : 'pointer', fontWeight: 600, fontSize: 14, fontFamily: FONT }}>
-                {status.remaining === 0 ? '✓ Fully tagged' : '▶ Start backfill'}
+              <button onClick={runBackfill} disabled={fullyTagged} style={{ flex: 1, padding: '12px', background: fullyTagged ? '#e5e7eb' : GREEN, color: fullyTagged ? '#999' : '#fff', border: 'none', borderRadius: 6, cursor: fullyTagged ? 'default' : 'pointer', fontWeight: 600, fontSize: 14, fontFamily: FONT }}>
+                {fullyTagged ? '✓ Fully tagged' : '▶ Start backfill'}
               </button>
             ) : (
               <button onClick={() => { stopRef.current = true; }} style={{ flex: 1, padding: '12px', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: 6, cursor: 'pointer', fontWeight: 600, fontSize: 14, fontFamily: FONT }}>
