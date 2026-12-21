@@ -2578,17 +2578,45 @@ function EpisodeTaggingTab() {
   // stopping (or closing the tab) never loses ground.
   async function runBackfill() {
     setRunning(true); setError(''); stopRef.current = false;
+    // A batch can fail on its own (Vercel's 60 s cap returns an HTML error
+    // page, the AI provider refuses a burst): wait and try again rather than
+    // stopping a long re-tag. Give up only after several failures in a row.
+    const MAX_FAILURES = 5;
+    let failures = 0;
+    let idleWaits = 0;
     try {
       while (!stopRef.current) {
-        const r = await fetch('/api/admin/tag-episodes-batch?claimSize=300', { method: 'POST', cache: 'no-store' });
-        const d = await r.json();
-        if (d.error) { setError(d.error); break; }
+        let d;
+        try {
+          const r = await fetch('/api/admin/tag-episodes-batch?claimSize=300', { method: 'POST', cache: 'no-store' });
+          d = await r.json();
+          if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+        } catch (e) {
+          failures += 1;
+          if (failures >= MAX_FAILURES) { setError(`Stopped after ${failures} failed batches in a row: ${e.message}`); break; }
+          setError(`A batch failed (${e.message}); retrying in 10 s…`);
+          await new Promise(res => setTimeout(res, 10000));
+          continue;
+        }
+        failures = 0;
+        setError('');
         if (d.status === 'no_ai_key') { setError('PERPLEXITY_API_KEY is not configured in Vercel — tagging can\'t run yet.'); break; }
         if (d.status === 'no_taxonomy') { setError('No active quiz options found to tag against.'); break; }
         await loadStatus();
-        // Stop only when nothing was claimed or the count says 0. remaining null
-        // means the count failed, not "done" — keep going.
-        if (!d.attempted || d.remaining === 0) break;
+        // Done only when the count says 0. remaining null means the count
+        // failed, not "done" — keep going.
+        if (d.remaining === 0) break;
+        if (!d.attempted) {
+          // Nothing claimable right now, but episodes remain: they're ones a
+          // failed AI call left claimed, freed again after 5 minutes. Wait for
+          // them (up to ~7 min), then stop.
+          idleWaits += 1;
+          if (idleWaits > 7) break;
+          setError(`Waiting for ${d.remaining == null ? 'a few' : d.remaining.toLocaleString()} episodes from failed AI calls to free up (they retry after 5 min)…`);
+          await new Promise(res => setTimeout(res, 60000));
+          continue;
+        }
+        idleWaits = 0;
       }
     } catch (e) { setError(e.message); }
     finally { setRunning(false); }
