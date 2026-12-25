@@ -335,7 +335,7 @@ then trust/security rules, then signed-in dentists, then resource owners.
 | Nav | Inner pages still use the old `SiteNav` (135 px round logo on phone, green Submit button) while the home has the redesigned nav | Port the redesigned nav to `SiteNav.js` | S |
 | X19, V01 | Image-ladder fallbacks log 1–3 console 404/ORB errors on most pages (cosmetic, hides real errors) | Probe fallbacks with `fetch` HEAD or `onerror` without logging; or skip YouTube-thumb when no handle | S |
 | D05, D11 | `GET …/listening_progress?episode_id=eq.X` returns 406 on every play — `.single()` on a row that may not exist (`lib/player-context.js` ~199) | Use `.maybeSingle()` | S |
-| D11 | Home "Recently Listened" row never rendered after playing; `/my-listening` itself correct. Likely the published admin layout omits the block (unverified) | Check the admin Home Layout tab; add the row if missing | S |
+| D11 | Home "Recently Listened" row never rendered after playing; `/my-listening` itself correct. **Confirmed 2026-12-25:** the published signed-in layout had the `recently_listened` block switched *off*. **Resolved 2026-12-25:** switched on (first row for signed-in visitors) in the `home_layout` table, draft and published; the row still hides itself for listeners with no history. | Done (database change, no code) | — |
 | D12 | New accounts get no hint that personalisation exists | One-line nudge "Pick your interests in Profile to tune these rows" in `PersonalFeed.js` | S |
 | D15 | Delete-account confirmation does not say what is deleted or that pins/comments/owner content disappear publicly; `reviewed_by` on claims/proposals has no `ON DELETE` rule | Expand the copy in `pages/profile.js`; add `on delete set null` | S |
 | — | `/favicon.ico` is a 404 HTML page (`public/` has only `favicon.svg`, no `<link rel="icon">`) | Add an `.ico`/PNG and the link in `_document.js` | S |
@@ -435,7 +435,8 @@ tables with 7 intentionally service-role-only.
     badge appears only after Confirm; Clear removes it.
 17. **A09 — Change the home layout.** Move or hide one row, publish, reload the home page signed in
     and out. Expect: change shows for the right audience; The Index Top 10 still renders. Check whether
-    the `recently_listened` block is in the published layout (D11 Minor).
+    the `recently_listened` block is in the published layout (D11 Minor — **done 2026-12-25**, the
+    block is on for signed-in visitors).
 
 ## 6. Decisions needed from Andrei
 
