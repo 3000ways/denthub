@@ -44,7 +44,9 @@ export default async function handler(req, res) {
 
   try {
     const startedAt = Date.now();
-    const limit = Math.min(parseInt(req.query.limit, 10) || 75, 200);
+    // The harvester stops at its time budget anyway; a high limit just lets a
+    // fast night get through more of the catalog (4 shows in parallel since 2026-12).
+    const limit = Math.min(parseInt(req.query.limit, 10) || 200, 200);
     const summary = await harvestBatch({ limit, timeBudgetMs: 38000 });
 
     // Tagging has its own daily cron since 2026-12 (/api/cron/tag-episodes,
